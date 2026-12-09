@@ -1,17 +1,12 @@
-﻿using BepInEx;
-using BepInEx.Configuration;
-using System;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading;
-using ZeepSDK.Scripting.ZUA;
-using ZeepSDK.Scripting;
+﻿using System;
 using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Newtonsoft.Json;
 using ZeepSDK.Messaging;
+using ZeepSDK.Scripting;
 
 namespace ZtreamerBot
 {
@@ -19,264 +14,241 @@ namespace ZtreamerBot
     [BepInDependency("ZeepSDK")]
     public class Plugin : BaseUnityPlugin
     {
-        private Harmony harmony;
         public static Plugin Instance;
         public static ManualLogSource baseLogger;
-        
-        public Action<string> StreamerBotUDPAction;
-        public Thread udpListenerThread;
-        public UdpClient udpClient;
-        public CancellationTokenSource udpCancellationToken;
-        public bool isAutoStarted = false;
 
-        public ConfigEntry<int> udpListenPort;
-        public ConfigEntry<int> udpBroadcastPort;
+        /// <summary>
+        /// 2.x API: raised with every received message, whatever its type. Now raised on the main thread.
+        /// Kept as a public field so mods compiled against 2.x keep working. Use <see cref="Ztreamer.Register"/>.
+        /// </summary>
+        [Obsolete("Use Ztreamer.Register(type) and the channel's MessageReceived event. Removed in 4.0.")]
+        public Action<string> StreamerBotUDPAction;
+
         public ConfigEntry<bool> modEnabled;
         public ConfigEntry<bool> autoStart;
+
+        public ConfigEntry<bool> webSocketEnabled;
+        public ConfigEntry<int> webSocketPort;
+        public ConfigEntry<bool> webSocketAllowLan;
+        public ConfigEntry<string> webSocketToken;
+
+        public ConfigEntry<bool> udpEnabled;
+        public ConfigEntry<int> udpListenPort;
+        public ConfigEntry<int> udpBroadcastPort;
 
         public static ConfigEntry<bool> startServer;
         public static ConfigEntry<bool> stopServer;
         public ConfigEntry<bool> debugEnabled;
+
+        private WebSocketTransport webSocket;
+        private UdpTransport udp;
+        private bool running;
+        private bool startedOnce;
 
         private void Awake()
         {
             Instance = this;
             baseLogger = Logger;
             ConfigSetup();
-            
-            harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
-            harmony.PatchAll();
 
+            webSocket = new WebSocketTransport(() => webSocketPort.Value, () => webSocketAllowLan.Value, () => webSocketToken.Value);
+            udp = new UdpTransport(() => modEnabled.Value && udpEnabled.Value, () => udpListenPort.Value, () => udpBroadcastPort.Value);
+            MessageHub.WebSocket = webSocket;
+            MessageHub.Udp = udp;
+
+            ScriptingApi.RegisterEvent<OnZtreamerMessageEvent>();
             ScriptingApi.RegisterEvent<OnStreamerbotUDPEvent>();
-            ScriptingApi.RegisterType<Dictionary<string, object>>();
+            ScriptingApi.RegisterFunction<ZuaFunctions.Register>();
+            ScriptingApi.RegisterFunction<ZuaFunctions.Unregister>();
+            ScriptingApi.RegisterFunction<ZuaFunctions.Send>();
+            ScriptingApi.RegisterFunction<ZuaFunctions.DoAction>();
+            ScriptingApi.RegisterFunction<ZuaFunctions.IsConnected>();
 
-            Logger.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} is loaded!");
+            Logger.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} {MyPluginInfo.PLUGIN_VERSION} is loaded!");
         }
-        
+
+        private void Start()
+        {
+            // Once per game launch. (2.x hooked MainMenuUI.Awake, which ran on every return to the menu.)
+            if (startedOnce)
+                return;
+            startedOnce = true;
+            if (modEnabled.Value && autoStart.Value)
+                StartRelay(fromUser: false);
+        }
+
+        private void Update()
+        {
+            MessageHub.Drain();
+        }
+
         private void OnDestroy()
         {
-            harmony?.UnpatchSelf();
-            harmony = null;
+            StopRelay(fromUser: false);
         }
 
         private void ConfigSetup()
         {
             modEnabled = Config.Bind("1. General", "Plugin Enabled", true, "Is the plugin currently enabled?");
-            modEnabled.SettingChanged += this.ModEnabled;
-            udpListenPort = Config.Bind("1. General", "UDP Listen Port", 12333,
-                "The port to listen on. Should match the port defined in the UDP Broadcast Sub-Action in Streamerbot. Restart required to apply.");
-            udpBroadcastPort = Config.Bind("1. General", "UDP Broadcast Port", 12334,
-                "The port to broadcast on. Should match the port defined in the Server/Clients UDP Server in Streamerbot. Restart required to apply.");
+            modEnabled.SettingChanged += OnModEnabledChanged;
             autoStart = Config.Bind("1. General", "Auto-Start when launching zeepkist", true,
-                "Auto-start server when when the game is starting");
+                "Start the relay when the game starts.");
 
+            webSocketEnabled = Config.Bind("2. WebSocket", "Enabled", true,
+                "Run the WebSocket server that tools such as Streamer.bot connect to.");
+            webSocketPort = Config.Bind("2. WebSocket", "Port", 12335,
+                new ConfigDescription("Clients connect to ws://127.0.0.1:<port>/. Stop and start the relay to apply.",
+                    new AcceptableValueRange<int>(1, 65535)));
+            webSocketAllowLan = Config.Bind("2. WebSocket", "Allow LAN Connections", false,
+                "Accept connections from other computers, not just this one. Set an access token if you turn this on. " +
+                "Stop and start the relay to apply.");
+            webSocketToken = Config.Bind("2. WebSocket", "Access Token", "",
+                "Optional. When set, clients must connect with ?token=<value> on the URL.");
 
-            startServer = Config.Bind("2. Server Controls", "Start Server", false, "[Button] Starts the server.");
-            startServer.SettingChanged += this.StartServer;
-            stopServer = Config.Bind("2. Server Controls", "Stop Server", false, "[Button] Stops the server.");
-            stopServer.SettingChanged += this.StopServer;
+            udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
+                "The old UDP relay. Deprecated: it will be removed in ZtreamerBot 4.0. Move to WebSocket.");
+            udpListenPort = BindRenamed("3. UDP (deprecated)", "Listen Port", 12333,
+                "The port to listen on. Should match the port in Streamer.bot's UDP Broadcast sub-action. Stop and start the relay to apply.",
+                ("1. General", "UDP Listen Port"));
+            udpBroadcastPort = BindRenamed("3. UDP (deprecated)", "Broadcast Port", 12334,
+                "The port to broadcast on. Should match Streamer.bot's UDP Server port.",
+                ("1. General", "UDP Broadcast Port"));
+
+            startServer = Config.Bind("4. Server Controls", "Start Server", false, "[Button] Starts the relay.");
+            startServer.SettingChanged += (_, _) => StartRelay(fromUser: true);
+            stopServer = Config.Bind("4. Server Controls", "Stop Server", false, "[Button] Stops the relay.");
+            stopServer.SettingChanged += (_, _) => StopRelay(fromUser: true);
 
             debugEnabled = Config.Bind("9. Dev / Debug", "Debug Logs", false, "Provides extra output in logs for troubleshooting.");
-
         }
 
-        public void ModEnabled(object sender, EventArgs e)
+        /// <summary>Binds a setting and carries over its value from where 2.x kept it.</summary>
+        private ConfigEntry<T> BindRenamed<T>(string section, string key, T defaultValue, string description,
+            (string section, string key) oldName)
         {
-            if (!Plugin.Instance.modEnabled.Value)
+            ConfigEntry<T> entry = Config.Bind(section, key, defaultValue, description);
+            var orphans = Traverse.Create(Config).Property("OrphanedEntries").GetValue<Dictionary<ConfigDefinition, string>>();
+            var oldDefinition = new ConfigDefinition(oldName.section, oldName.key);
+            if (orphans != null && orphans.TryGetValue(oldDefinition, out string oldValue))
             {
-                Utilities.Log($"Stopping server due to configuraiton being disabled.");
-                //Trick to cause the settingchange event to fire
-                stopServer.Value = !stopServer.Value;
+                entry.SetSerializedValue(oldValue);
+                orphans.Remove(oldDefinition);
+                Config.Save();
+            }
+            return entry;
+        }
+
+        private void OnModEnabledChanged(object sender, EventArgs e)
+        {
+            if (modEnabled.Value)
+            {
+                Utilities.Log("Plugin enabled; starting the relay.");
+                StartRelay(fromUser: true);
+            }
+            else
+            {
+                Utilities.Log("Plugin disabled; stopping the relay.");
+                StopRelay(fromUser: false);
             }
         }
 
-        public void StartServer(object sender, EventArgs e)
+        /// <summary>Starts every enabled transport. Messages from the user get toasts; the auto-start only logs.</summary>
+        public void StartRelay(bool fromUser)
         {
-            if (!Plugin.Instance.modEnabled.Value)
-                return;
-            if (isAutoStarted)
+            if (!modEnabled.Value)
             {
-                Utilities.Log($"UDP Listener auto-started.");
-                isAutoStarted = false;
-            }
-
-            if (udpClient != null)
-            {
-                MessengerApi.LogError("UDP Listener is already running.");
-                Utilities.Log($"UDP Listener is already running.");
-                return;
-            }
-                
-            udpCancellationToken = new CancellationTokenSource();
-            udpListenerThread = new Thread(() => StartUdpListener(udpListenPort.Value, udpCancellationToken.Token));
-            udpListenerThread.IsBackground = true;
-            udpListenerThread.Start();
-            
-            MessengerApi.LogSuccess("UDP Listener started.");
-            Utilities.Log($"UDP listener thread started on port {udpListenPort.Value}.");
-            
-        }
-        
-        public void StopServer(object sender, EventArgs e)
-        {
-            if (udpClient == null)
-            {
-                MessengerApi.LogError("UDP Listener is not running.");
-                Utilities.Log($"UDP Listener is not running.");
+                if (fromUser)
+                    MessengerApi.LogWarning("ZtreamerBot is disabled in its settings.");
                 return;
             }
-
-            if (udpCancellationToken != null)
+            if (running)
             {
-                udpCancellationToken.Cancel();
-                udpListenerThread?.Join(); // Wait for thread to finish
-                udpCancellationToken.Dispose();
-                udpCancellationToken = null;
+                if (fromUser)
+                    MessengerApi.LogWarning("ZtreamerBot is already running.");
+                return;
             }
 
-            udpClient?.Close();
-            udpClient = null;
-            
-            MessengerApi.LogSuccess("UDP Listener stopped.");
-            Utilities.Log($"UDP listener thread stopped.");
-            
+            var started = new List<string>();
+            var failed = new List<string>();
+            TryStart(webSocket, webSocketEnabled.Value, started, failed);
+            TryStart(udp, udpEnabled.Value, started, failed);
+            running = started.Count > 0;
+
+            foreach (string error in failed)
+            {
+                Utilities.Log(error, Utilities.LogLevel.Error);
+                MessengerApi.LogError($"ZtreamerBot: {error}");
+            }
+            if (running && fromUser)
+                MessengerApi.LogSuccess($"ZtreamerBot started ({string.Join(", ", started)}).");
+            else if (!running && failed.Count == 0)
+                Utilities.Log("Nothing to start: WebSocket and UDP are both turned off.", Utilities.LogLevel.Warning);
         }
 
-        private void StartUdpListener(int port, CancellationToken cancellationToken)
+        /// <summary>Stops every transport.</summary>
+        public void StopRelay(bool fromUser)
         {
-            udpClient = new UdpClient(AddressFamily.InterNetwork);
-            IPEndPoint remoteEndpoint = new IPEndPoint(IPAddress.Parse("0.0.0.0"), port);
-
-            try
+            if (!running && !webSocket.IsRunning && !udp.IsRunning)
             {
-                udpClient.Client.Bind(remoteEndpoint);
-                udpClient.EnableBroadcast = true;
-
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    if (udpClient.Available > 0)
-                    {
-                        byte[] receivedBytes = udpClient.Receive(ref remoteEndpoint);
-                        string receivedMessage = Encoding.UTF8.GetString(receivedBytes);
-
-                        StreamerBotUDPAction?.Invoke(receivedMessage);
-                    }
-
-                    Thread.Sleep(10);
-                }
+                if (fromUser)
+                    MessengerApi.LogWarning("ZtreamerBot is not running.");
+                return;
             }
-            catch (SocketException ex)
-            {
-                Utilities.Log($"SocketException: {ex.Message}", Utilities.LogLevel.Error);
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log($"Exception: {ex.Message}", Utilities.LogLevel.Error);
-            }
-            finally
-            {
-                udpClient?.Close();
-                udpClient = null;
-                Utilities.Log("UDP listener stopped.");
-            }
+            webSocket.Stop();
+            udp.Stop();
+            MessageHub.Clear();
+            running = false;
+            if (fromUser)
+                MessengerApi.LogSuccess("ZtreamerBot stopped.");
         }
 
+        private static void TryStart(ITransport transport, bool enabled, List<string> started, List<string> failed)
+        {
+            if (!enabled)
+                return;
+            if (transport.Start(out string error))
+                started.Add(transport.Name);
+            else
+                failed.Add(error);
+        }
+
+        [Obsolete("Use StartRelay. Removed in 4.0.")]
+        public void StartServer(object sender, EventArgs e) => StartRelay(fromUser: true);
+
+        [Obsolete("Use StopRelay. Removed in 4.0.")]
+        public void StopServer(object sender, EventArgs e) => StopRelay(fromUser: true);
+
+        /// <summary>2.x helper, kept for compatibility. Returns an empty dictionary for invalid JSON.</summary>
+        [Obsolete("Use ZtreamerMessage.Json. Removed in 4.0.")]
         public Dictionary<string, object> ParseUDPPayload(string json)
         {
             try
             {
-                return JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+                return JsonConvert.DeserializeObject<Dictionary<string, object>>(json) ?? new Dictionary<string, object>();
             }
-            catch (JsonException ex)
+            catch (Exception ex)
             {
                 Utilities.Log($"JSON parse error: {ex.Message}\nPayload: {json}", Utilities.LogLevel.Error);
-            }
-            catch (Exception ex)
-            {
-                Utilities.Log($"Unexpected error while parsing UDP payload: {ex.Message}", Utilities.LogLevel.Error);
-            }
-
-            return new Dictionary<string, object>();
-        }
-        
-        [HarmonyPatch(typeof(MainMenuUI), nameof(MainMenuUI.Awake))]
-        public class SetupMainMenuUIAwake
-        {
-            public static void Prefix()
-            {
-                if (Plugin.Instance.modEnabled.Value && Plugin.Instance.autoStart.Value)
-                {
-                    Plugin.Instance.isAutoStarted = true;
-                    //Trick to cause the settingchange event to fire
-                    startServer.Value = !startServer.Value;
-                }
+                return new Dictionary<string, object>();
             }
         }
     }
 
-    public class OnStreamerbotUDPEvent : ILuaEvent
-    {
-        public string Name => "Streamerbot_OnUDP";
-
-        private Action<string> _streambotUDPAction;
-
-        public void Subscribe()
-        {
-            _streambotUDPAction = jsonPayload =>
-            {
-                // Parse the JSON payload
-                Dictionary<string, object> data = Plugin.Instance.ParseUDPPayload(jsonPayload);
-
-                // Call Lua function with the Lua table
-                ScriptingApi.CallFunction(Name, data);
-            };
-
-            // Assume you have a custom event to trigger this
-            Plugin.Instance.StreamerBotUDPAction += _streambotUDPAction;
-        }
-
-        public void Unsubscribe()
-        {
-            if (_streambotUDPAction != null)
-            {
-                Plugin.Instance.StreamerBotUDPAction -= _streambotUDPAction;
-                _streambotUDPAction = null;
-            }
-        }
-    }
-    
+    /// <summary>2.x API for sending, kept so mods compiled against it keep working.</summary>
+    [Obsolete("Use Ztreamer.Register(type) and the channel's Send or DoAction. Removed in 4.0.")]
     public static class UDPBroadcast
     {
+        /// <summary>Sends the data as JSON to every running transport (WebSocket clients and UDP).</summary>
         public static void Send<T>(T data)
         {
-            try
+            if (data == null)
             {
-                if (data == null)
-                {
-                    Utilities.Log("Send() called with null data!", Utilities.LogLevel.Error);
-                    return;
-                }
-
-                string jsonString = JsonConvert.SerializeObject(data, Formatting.Indented);
-                byte[] datagram = Encoding.UTF8.GetBytes(jsonString);
-
-                using (var sender = new UdpClient())
-                {
-                    sender.EnableBroadcast = true;
-                    IPEndPoint broadcastEndpoint = new IPEndPoint(
-                        IPAddress.Broadcast,
-                        Plugin.Instance.udpBroadcastPort.Value
-                    );
-
-                    Utilities.Log($"\nSending broadcast message to {broadcastEndpoint}...", Utilities.LogLevel.Debug);
-                    sender.Send(datagram, datagram.Length, broadcastEndpoint);
-                }
+                Utilities.Log("UDPBroadcast.Send() called with null data!", Utilities.LogLevel.Error);
+                return;
             }
-            catch (Exception ex)
-            {
-                Utilities.Log($"An error occurred while sending: {ex.Message}", Utilities.LogLevel.Error);
-            }
+            string json = JsonConvert.SerializeObject(data, Formatting.None);
+            // 2.x could be called from any thread; sends are safe from any thread, so send now.
+            MessageHub.Broadcast(json);
         }
-
     }
 }
