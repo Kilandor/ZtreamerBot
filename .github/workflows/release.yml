@@ -1,0 +1,140 @@
+name: Release
+
+# Modeled on ZeepSDK's publish-release workflow.
+#
+# Publish a GitHub release (the tag name is the version, e.g. 1.3.1 or v1.3.1)
+# and this builds the project, zips it, attaches the zip to the release and uploads
+# it to mod.io with the release notes as the changelog.
+#   - Pre-releases: zip is attached to the GitHub release only, mod.io is skipped.
+#   - Manual run (Actions > Release > Run workflow): dry run by default, which
+#     only builds and attaches the zip as a workflow artifact.
+#
+# Required repo configuration (Settings > Secrets and variables > Actions):
+#   secret   MODIO_BEARER   mod.io OAuth2 access token (write scope) of an account
+#                           that is a manager on the mod
+#   variable MODIO_MOD_ID   numeric mod id (unset = mod.io upload is skipped)
+#   variable MODIO_GAME_ID  numeric game id (optional, defaults to 3213 = Zeepkist)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build, e.g. 1.3.1 or v1.3.1
+        required: true
+        type: string
+      changelog:
+        description: Changelog sent to mod.io (manual runs only)
+        required: false
+        type: string
+      dry_run:
+        description: Build and package only (no mod.io upload)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GAME_ID: ${{ vars.MODIO_GAME_ID || '3213' }}
+  MOD_ID: ${{ vars.MODIO_MOD_ID }}
+  PROJECT: ZtreamerBot
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Determine version and changelog
+        id: meta
+        env:
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          raw="${EVENT_TAG:-$INPUT_VERSION}"
+          version="${raw#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version '$raw' is not a valid version (expected e.g. 1.3.1 or v1.3.1-beta.1)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${RELEASE_BODY:-$INPUT_CHANGELOG}" > "$RUNNER_TEMP/changelog.txt"
+          echo "Version: $version"
+
+      - name: Build ZtreamerBot
+        run: dotnet build ZtreamerBot.csproj -c Release -p:Version=${{ steps.meta.outputs.version }}
+
+      - name: Package
+        id: pack
+        shell: pwsh
+        run: |
+          # Ships bin/Release/net472/_dist (dll, pdb and lib/ dependencies) when the
+          # csproj stages one, otherwise just the dll and pdb.
+          $out = "bin/Release/net472"
+          $files = @("$out/$env:PROJECT.dll", "$out/$env:PROJECT.pdb")
+          if (Test-Path "$out/_dist") { $files = @("$out/_dist/*") }
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "Missing build output: $f" }
+          }
+          $zip = "$env:RUNNER_TEMP/$env:PROJECT-${{ steps.meta.outputs.version }}.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path $files -DestinationPath $zip
+          "zip=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload zip as workflow artifact (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROJECT }}-${{ steps.meta.outputs.version }}
+          path: ${{ steps.pack.outputs.zip }}
+
+      - name: Attach zip to GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(cygpath -u '${{ steps.pack.outputs.zip }}')
+          gh release upload "${{ github.event.release.tag_name }}" "$zip" --clobber
+
+      - name: Upload to mod.io
+        if: (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        env:
+          MODIO_BEARER: ${{ secrets.MODIO_BEARER }}
+        run: |
+          if [ -z "$MOD_ID" ]; then echo "::warning::Repo variable MODIO_MOD_ID is not set, skipping mod.io upload"; exit 0; fi
+          if [ -z "$MODIO_BEARER" ]; then echo "::error::Secret MODIO_BEARER is not set"; exit 1; fi
+
+          zip=$(cygpath -u '${{ steps.pack.outputs.zip }}')
+          code=$(curl -sS -o "$RUNNER_TEMP/modio.json" -w '%{http_code}' \
+            -X POST "https://g-$GAME_ID.modapi.io/v1/games/$GAME_ID/mods/$MOD_ID/files" \
+            -H "Authorization: Bearer $MODIO_BEARER" \
+            -H "Accept: application/json" \
+            -F "filedata=@$zip" \
+            --form-string "version=${{ steps.meta.outputs.version }}" \
+            --form-string "changelog=$(cat "$RUNNER_TEMP/changelog.txt")" \
+            --form-string "active=true")
+
+          cat "$RUNNER_TEMP/modio.json"; echo
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            if [ "$code" = 401 ] || [ "$code" = 403 ]; then
+              echo "::error::mod.io rejected the token (HTTP $code). It has probably expired: regenerate it and update the MODIO_BEARER secret."
+            else
+              echo "::error::mod.io upload failed (HTTP $code)"
+            fi
+            exit 1
+          fi
