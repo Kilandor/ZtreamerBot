@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  review_status: false
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    # Review a PR when it opens; later pushes wait for "@coderabbitai review".
+    auto_incremental_review: false
+    drafts: false
+    ignore_title_keywords:
+      - WIP
+  path_instructions:
+    - path: "**/*.cs"
+      instructions: >-
+        BepInEx 5 / .NET 4.7.2 Unity mod; focus on correctness, Unity main-thread
+        safety (UI/messenger calls must be on the main thread), null/NRE risks;
+        skip style-only nitpicks.
+chat:
+  auto_reply: true
