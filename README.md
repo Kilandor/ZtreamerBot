@@ -8,7 +8,7 @@ ZeepSDK [Mod.io](https://mod.io/g/zeepkist/m/zeepsdk) - [Github](https://github.
 
 ## Features
 - WebSocket server at `ws://127.0.0.1:12335/` that any tool can connect to, including Streamer.bot's WebSocket Clients
-- Mods and Zua scripts register a message type and receive only their own messages, on the game's main thread
+- Mods and Zua scripts register a message type and receive its messages on the game's main thread (Zua scripts share one event, so they check the type)
 - Send to every connected tool, reply to one, or send Streamer.bot style `DoAction` requests
 - A ready-made Streamer.bot import that adds the client and runs `DoAction` requests, as Streamer.bot's UDP server did
 - Localhost only by default, with an optional access token for LAN connections and a button that generates a random one; changing the token disconnects connected clients
