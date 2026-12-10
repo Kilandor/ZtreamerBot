@@ -98,6 +98,35 @@ internal sealed class WebSocketTransport : ITransport
         Utilities.Log("WebSocket server stopped.");
     }
 
+    /// <summary>
+    /// Tells every connected client why, then closes it. Fleck's OnClose then does the usual
+    /// disconnect bookkeeping. Returns how many clients were closed.
+    /// </summary>
+    public int DisconnectAll(string reason)
+    {
+        string notice = Utilities.ToJson(new Newtonsoft.Json.Linq.JObject
+        {
+            ["type"] = Ztreamer.ReservedType,
+            ["event"] = "error",
+            ["error"] = reason
+        });
+        int closed = 0;
+        foreach (IWebSocketConnection client in clients.Values.ToList())
+        {
+            SendTo(client, notice);
+            try
+            {
+                client.Close(4001);
+                closed++;
+            }
+            catch (Exception ex)
+            {
+                Utilities.Log($"Closing a WebSocket client: {ex.Message}", Utilities.LogLevel.Warning);
+            }
+        }
+        return closed;
+    }
+
     public bool Send(string json)
     {
         bool sent = false;

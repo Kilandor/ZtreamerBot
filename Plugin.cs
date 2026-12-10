@@ -7,6 +7,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Newtonsoft.Json;
+using UnityEngine;
 using ZeepSDK.Messaging;
 using ZeepSDK.Scripting;
 using ZeepSDK.Settings;
@@ -49,6 +50,11 @@ namespace ZtreamerBot
         private bool running;
         private bool startedOnce;
 
+        // The token clients were last checked against, and when a typed change should be applied.
+        private string appliedToken;
+        private float applyTokenAt = -1f;
+        private const float TokenTypingDelay = 1f;
+
         private void Awake()
         {
             Instance = this;
@@ -84,6 +90,30 @@ namespace ZtreamerBot
         private void Update()
         {
             MessageHub.Drain();
+            if (applyTokenAt >= 0f && Time.unscaledTime >= applyTokenAt)
+                ApplyTokenChange(generated: false);
+        }
+
+        private void OnTokenSettingChanged()
+        {
+            // The settings text field writes on every keystroke, so wait until typing stops.
+            applyTokenAt = Time.unscaledTime + TokenTypingDelay;
+        }
+
+        /// <summary>Disconnects every client when the token has changed, so they reconnect with the new one.</summary>
+        private void ApplyTokenChange(bool generated)
+        {
+            applyTokenAt = -1f;
+            string token = webSocketToken.Value ?? "";
+            if (token == appliedToken)
+                return;
+            appliedToken = token;
+
+            int closed = webSocket.DisconnectAll("token changed");
+            Utilities.Log($"Access token changed, disconnected {closed} client(s).");
+            MessengerApi.LogSuccess(generated
+                ? $"ZtreamerBot: new access token set, disconnected {closed} client(s). Update your clients' URL (?token=...)."
+                : $"ZtreamerBot: access token changed, disconnected {closed} client(s).");
         }
 
         private void OnDestroy()
@@ -109,10 +139,13 @@ namespace ZtreamerBot
                 "Accept connections from other computers. Set an access token\n" +
                 "if you turn this on. Stop and start the relay to apply.");
             webSocketToken = Config.Bind("2. WebSocket", "Access Token", "",
-                "Optional. Clients must connect with ?token=<value> on the URL.");
+                "Clients connect with ?token=<value> on the URL. Blank: none needed.\n" +
+                "Changing it disconnects connected clients.");
+            webSocketToken.SettingChanged += (_, _) => OnTokenSettingChanged();
+            appliedToken = webSocketToken.Value ?? "";
             generateToken = Config.Bind("2. WebSocket", "Generate Access Token", false,
                 "[Button] Sets Access Token to a new random value.\n" +
-                "Clients that are already connected stay connected.");
+                "Connected clients are disconnected.");
             generateToken.SettingChanged += (_, _) => GenerateAccessToken();
 
             udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
@@ -170,8 +203,7 @@ namespace ZtreamerBot
                 hex.Append(b.ToString("x2"));
             webSocketToken.Value = hex.ToString();
             Utilities.Log("Generated a new WebSocket access token.");
-            MessengerApi.LogSuccess("ZtreamerBot: new access token set. Update your clients' URL (?token=...). " +
-                                    "Clients already connected stay connected.");
+            ApplyTokenChange(generated: true);
         }
 
         private void OnModEnabledChanged(object sender, EventArgs e)
