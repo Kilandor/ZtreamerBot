@@ -142,9 +142,10 @@ internal static class MessageHub
         Plugin plugin = Plugin.Instance;
         if (plugin.udpEnabled.Value)
             return SendUdp(json);
-        if (plugin.udpRelayToWebSocket.Value && plugin.webSocketEnabled.Value)
+        // The running server, not the Enabled setting: that setting applies on the next start.
+        if (plugin.udpRelayToWebSocket.Value && WebSocket != null && WebSocket.IsRunning)
         {
-            bool sent = WebSocket != null && WebSocket.IsRunning && WebSocket.Send(json);
+            bool sent = WebSocket.Send(json);
             Utilities.Log($"Sent (2.x API, relayed to WebSocket): {json}", Utilities.LogLevel.Debug);
             return sent;
         }
@@ -152,7 +153,7 @@ internal static class MessageHub
         {
             legacyDropLogged = true;
             Utilities.Log("Dropping sends from the 2.x API (UDPBroadcast.Send): UDP is off and relaying them " +
-                          "to WebSocket is off or WebSocket is off.", Utilities.LogLevel.Debug);
+                          "to WebSocket is off or the WebSocket server isn't running.", Utilities.LogLevel.Debug);
         }
         return false;
     }
