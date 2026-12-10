@@ -19,7 +19,7 @@ ZeepSDK [Mod.io](https://mod.io/g/zeepkist/m/zeepsdk) - [Github](https://github.
 ## Setup
 For Streamer.bot, click Import and paste the contents of **[Examples/StreamerBot/ZtreamerBot-Dispatcher.sb](Examples/StreamerBot/ZtreamerBot-Dispatcher.sb)**.
 
-See **[PROTOCOL.md](PROTOCOL.md)** for connecting Streamer.bot or your own tool, the message format, and the C# and Zua APIs. **[Examples/test-client.html](Examples/test-client.html)** is a small page you can open in a browser to test the connection.
+See **[PROTOCOL.md](PROTOCOL.md)** for connecting Streamer.bot or your own tool, the message format, and the C# and Zua APIs.
 
 ## Upgrading from 2.x
 Mods built for 2.x keep working:
