@@ -155,7 +155,7 @@ internal sealed class WebSocketTransport : ITransport
     public bool Send(string json)
     {
         bool sent = false;
-        foreach (KeyValuePair<string, IWebSocketConnection> pair in clients.ToList())
+        foreach (KeyValuePair<string, IWebSocketConnection> pair in clients.ToArray())
             sent |= SendTo(pair.Key, pair.Value, json);
         return sent;
     }
