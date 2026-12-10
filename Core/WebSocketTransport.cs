@@ -174,12 +174,7 @@ internal sealed class WebSocketTransport : ITransport
         {
             try { socket.Close(); } catch { /* the connection is gone already */ }
         }
-        MessageHub.Post(() =>
-        {
-            Utilities.Log($"WebSocket client disconnected ({ClientCount} connected).");
-            if (server != null)
-                Utilities.Toast($"ZtreamerBot: client disconnected ({ClientCount})");
-        });
+        MessageHub.Post(() => Utilities.Log($"WebSocket client disconnected ({ClientCount} connected)."));
     }
 
     // Runs on a Fleck worker thread for each new connection.
@@ -209,7 +204,6 @@ internal sealed class WebSocketTransport : ITransport
             {
                 Utilities.Log($"WebSocket client connected from {from} ({ClientCount} connected).");
                 SendTo(id, Utilities.ToJson(MessageHub.HelloMessage()));
-                Utilities.Toast($"ZtreamerBot: client connected ({ClientCount})");
             });
         };
 
