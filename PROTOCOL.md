@@ -11,7 +11,7 @@ Every message carries a `type`. A mod registers the types it owns, and its chann
 | URL | `ws://127.0.0.1:12335/` |
 | Port | 12335 (`2. WebSocket` > `Port`) |
 | Other computers | Refused unless `Allow LAN Connections` is on |
-| Access token | None (blank means no token is needed). When `Access Token` is set, connect to `ws://127.0.0.1:12335/?token=<token>`. The `Generate Access Token` button sets a new random one. Changing the token disconnects every connected client, so they must reconnect with the new one. |
+| Access token | None (blank means no token is needed). When `Access Token` is set, connect to `ws://127.0.0.1:12335/?token=<token>`. The `Generate Access Token` button sets a new random one. Changing the token disconnects every connected client, so they must reconnect with the new one. Browser pages (overlays, for example) can connect only when a token is set, so a web page you have open can't reach the game. |
 
 Messages are UTF-8 text frames, each holding one JSON object. Binary frames are ignored.
 

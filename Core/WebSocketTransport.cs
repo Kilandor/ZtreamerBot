@@ -21,6 +21,10 @@ internal sealed class WebSocketTransport : ITransport
     // Read on Fleck's threads, to turn away connections that finish opening after Stop.
     private volatile WebSocketServer server;
 
+    // Held while a connection is checked and added, and while Stop or a token change removes
+    // clients, so a client is never added and then refused (it could get a broadcast between).
+    private readonly object admission = new();
+
     static WebSocketTransport()
     {
         FleckLog.Level = Fleck.LogLevel.Warn;
@@ -83,15 +87,21 @@ internal sealed class WebSocketTransport : ITransport
 
     public void Stop()
     {
-        WebSocketServer current = server;
-        if (current == null)
-            return;
-        server = null;
-        foreach (IWebSocketConnection client in clients.Values.ToList())
+        WebSocketServer current;
+        List<IWebSocketConnection> closing;
+        lock (admission)
+        {
+            current = server;
+            if (current == null)
+                return;
+            server = null;
+            closing = clients.Values.ToList();
+            clients.Clear();
+        }
+        foreach (IWebSocketConnection client in closing)
         {
             try { client.Close(); } catch { /* the client is gone already */ }
         }
-        clients.Clear();
         try
         {
             current.Dispose();
@@ -105,8 +115,10 @@ internal sealed class WebSocketTransport : ITransport
 
     /// <summary>
     /// Tells every connected client why, then closes it. Each one is removed straight away, so
-    /// messages it already sent are skipped (see <see cref="HasClient"/>). Returns how many
-    /// clients were closed.
+    /// messages it already sent are skipped (see <see cref="HasClient"/>). Call it after the
+    /// new token is in place: a connection checked against the old token is either removed
+    /// here or, once this has run, checked against the new one. Returns how many clients were
+    /// closed.
     /// </summary>
     public int DisconnectAll(string reason)
     {
@@ -116,12 +128,17 @@ internal sealed class WebSocketTransport : ITransport
             ["event"] = "error",
             ["error"] = reason
         });
+        List<KeyValuePair<string, IWebSocketConnection>> closing;
+        lock (admission)
+        {
+            closing = clients.ToList();
+            clients.Clear();
+        }
         int closed = 0;
-        foreach (KeyValuePair<string, IWebSocketConnection> pair in clients.ToList())
+        foreach (KeyValuePair<string, IWebSocketConnection> pair in closing)
         {
             IWebSocketConnection client = pair.Value;
             SendTo(pair.Key, client, notice);
-            clients.TryRemove(pair.Key, out _);
             try
             {
                 client.Close(4001);
@@ -191,28 +208,22 @@ internal sealed class WebSocketTransport : ITransport
 
         socket.OnOpen = () =>
         {
-            if (server != owner)
+            string refusal;
+            lock (admission)
+            {
+                refusal = server != owner ? Stopped : RefusalReason(socket);
+                if (refusal == null)
+                    clients[id] = socket;
+            }
+            if (refusal == Stopped)
             {
                 // The handshake finished after Stop (or after a restart).
                 try { socket.Close(); } catch { /* the connection is gone already */ }
                 return;
             }
-            if (!IsAuthorized(socket))
+            if (refusal != null)
             {
-                Refuse(socket);
-                return;
-            }
-
-            clients[id] = socket;
-            // Checked again once added: Stop and a token change close only the clients they
-            // can see, so one added while they ran must not stay.
-            if (server != owner || !IsAuthorized(socket))
-            {
-                clients.TryRemove(id, out _);
-                if (server == owner)
-                    Refuse(socket);
-                else
-                    try { socket.Close(); } catch { /* the connection is gone already */ }
+                Refuse(socket, refusal);
                 return;
             }
 
@@ -241,9 +252,26 @@ internal sealed class WebSocketTransport : ITransport
         };
     }
 
-    private static void Refuse(IWebSocketConnection socket)
+    private const string Stopped = "stopped";
+    private const string Unauthorized = "unauthorized";
+    private const string BrowserNeedsToken = "browser connections need an access token";
+
+    /// <summary>Why a connection is refused, or null to accept it.</summary>
+    private string RefusalReason(IWebSocketConnection socket)
     {
-        Utilities.Log($"Refused a WebSocket client from {socket.ConnectionInfo.ClientIpAddress}: wrong or missing token.",
+        // A browser sends the page's Origin; tools such as Streamer.bot don't. With no token,
+        // a browser is refused, or any web page open on this computer could connect.
+        if (string.IsNullOrEmpty(token()))
+            return string.IsNullOrEmpty(socket.ConnectionInfo.Origin) ? null : BrowserNeedsToken;
+        return IsAuthorized(socket) ? null : Unauthorized;
+    }
+
+    private static void Refuse(IWebSocketConnection socket, string reason)
+    {
+        string why = reason == BrowserNeedsToken
+            ? $"it's a browser page ({socket.ConnectionInfo.Origin}) and no access token is set"
+            : "wrong or missing token";
+        Utilities.Log($"Refused a WebSocket client from {socket.ConnectionInfo.ClientIpAddress}: {why}.",
             Utilities.LogLevel.Warning);
         try
         {
@@ -251,7 +279,7 @@ internal sealed class WebSocketTransport : ITransport
             {
                 ["type"] = Ztreamer.ReservedType,
                 ["event"] = "error",
-                ["error"] = "unauthorized"
+                ["error"] = reason
             }));
             socket.Close();
         }
