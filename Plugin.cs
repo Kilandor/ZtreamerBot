@@ -52,7 +52,9 @@ namespace ZtreamerBot
         private bool startedOnce;
 
         // The token clients were last checked against, and when a typed change should be applied.
-        private string appliedToken;
+        // The token new connections are checked against: the setting once typing has stopped.
+        // Read on Fleck's threads.
+        private volatile string appliedToken;
         private float applyTokenAt = -1f;
         private const float TokenTypingDelay = 1f;
 
@@ -62,7 +64,7 @@ namespace ZtreamerBot
             baseLogger = Logger;
             ConfigSetup();
 
-            webSocket = new WebSocketTransport(() => webSocketPort.Value, () => webSocketAllowLan.Value, () => webSocketToken.Value);
+            webSocket = new WebSocketTransport(() => webSocketPort.Value, () => webSocketAllowLan.Value, () => appliedToken);
             udp = new UdpTransport(() => modEnabled.Value && udpEnabled.Value, () => udpListenPort.Value, () => udpBroadcastPort.Value);
             MessageHub.WebSocket = webSocket;
             MessageHub.Udp = udp;
@@ -185,12 +187,16 @@ namespace ZtreamerBot
         private ConfigEntry<T> BindRenamed<T>(string section, string key, T defaultValue, string description,
             (string section, string key) oldName)
         {
-            ConfigEntry<T> entry = Config.Bind(section, key, defaultValue, description);
             var orphans = Traverse.Create(Config).Property("OrphanedEntries").GetValue<Dictionary<ConfigDefinition, string>>();
+            // Until it's bound, a key read from the file sits in the orphans. When the new key is
+            // already there, it wins over the old one.
+            bool hadNewKey = orphans != null && orphans.ContainsKey(new ConfigDefinition(section, key));
+            ConfigEntry<T> entry = Config.Bind(section, key, defaultValue, description);
             var oldDefinition = new ConfigDefinition(oldName.section, oldName.key);
             if (orphans != null && orphans.TryGetValue(oldDefinition, out string oldValue))
             {
-                entry.SetSerializedValue(oldValue);
+                if (!hadNewKey)
+                    entry.SetSerializedValue(oldValue);
                 orphans.Remove(oldDefinition);
                 Config.Save();
             }
@@ -234,7 +240,10 @@ namespace ZtreamerBot
                     MessengerApi.LogWarning("ZtreamerBot is disabled in its settings.");
                 return;
             }
-            if (running)
+            // A transport can stop on its own (a UDP receive error), so check what's actually up.
+            bool webSocketUp = !webSocketEnabled.Value || webSocket.IsRunning;
+            bool udpUp = !udpEnabled.Value || udp.IsRunning;
+            if (running && webSocketUp && udpUp)
             {
                 if (fromUser)
                     MessengerApi.LogWarning("ZtreamerBot is already running.");
@@ -322,7 +331,17 @@ namespace ZtreamerBot
                 Utilities.Log("UDPBroadcast.Send() called with null data!", Utilities.LogLevel.Error);
                 return;
             }
-            string json = JsonConvert.SerializeObject(data, Formatting.None);
+            string json;
+            try
+            {
+                json = JsonConvert.SerializeObject(data, Formatting.None);
+            }
+            catch (Exception ex)
+            {
+                // 2.x logged this and returned; the caller doesn't expect an exception.
+                Utilities.Log($"UDPBroadcast.Send() couldn't serialize the data: {ex.Message}", Utilities.LogLevel.Error);
+                return;
+            }
             // 2.x could be called from any thread; sends are safe from any thread, so send now.
             MessageHub.BroadcastLegacy(json);
         }
