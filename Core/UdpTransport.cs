@@ -38,6 +38,12 @@ internal sealed class UdpTransport : ITransport
     /// </summary>
     public bool CanSend => enabled();
 
+    /// <summary>
+    /// Whether received messages are handled: the listener is up and UDP is on. Turning UDP off
+    /// leaves the listener open until the relay is stopped, so this checks the setting too.
+    /// </summary>
+    public bool IsAccepting => listener != null && enabled();
+
     public bool Start(out string error)
     {
         error = null;

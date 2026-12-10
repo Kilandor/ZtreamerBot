@@ -18,7 +18,8 @@ internal sealed class WebSocketTransport : ITransport
     private readonly Func<string> token;
     private readonly ConcurrentDictionary<string, IWebSocketConnection> clients = new();
 
-    private WebSocketServer server;
+    // Read on Fleck's threads, to turn away connections that finish opening after Stop.
+    private volatile WebSocketServer server;
 
     static WebSocketTransport()
     {
@@ -45,6 +46,9 @@ internal sealed class WebSocketTransport : ITransport
 
     public int ClientCount => clients.Count;
 
+    /// <summary>Whether a client is still connected, so messages it sent before leaving can be skipped.</summary>
+    public bool HasClient(string clientId) => clientId != null && clients.ContainsKey(clientId);
+
     /// <summary>The address the server listens on, for logs and the settings screen.</summary>
     public string Url => $"ws://{(allowLan() ? "0.0.0.0" : "127.0.0.1")}:{port()}/";
 
@@ -62,7 +66,8 @@ internal sealed class WebSocketTransport : ITransport
         try
         {
             created = new WebSocketServer(Url) { RestartAfterListenError = true };
-            created.Start(Configure);
+            WebSocketServer owner = created;
+            created.Start(socket => Configure(socket, owner));
         }
         catch (Exception ex)
         {
@@ -99,8 +104,9 @@ internal sealed class WebSocketTransport : ITransport
     }
 
     /// <summary>
-    /// Tells every connected client why, then closes it. Fleck's OnClose then does the usual
-    /// disconnect bookkeeping. Returns how many clients were closed.
+    /// Tells every connected client why, then closes it. Each one is removed straight away, so
+    /// messages it already sent are skipped (see <see cref="HasClient"/>). Returns how many
+    /// clients were closed.
     /// </summary>
     public int DisconnectAll(string reason)
     {
@@ -115,6 +121,7 @@ internal sealed class WebSocketTransport : ITransport
         {
             IWebSocketConnection client = pair.Value;
             SendTo(pair.Key, client, notice);
+            clients.TryRemove(pair.Key, out _);
             try
             {
                 client.Close(4001);
@@ -178,27 +185,37 @@ internal sealed class WebSocketTransport : ITransport
     }
 
     // Runs on a Fleck worker thread for each new connection.
-    private void Configure(IWebSocketConnection socket)
+    private void Configure(IWebSocketConnection socket, WebSocketServer owner)
     {
         string id = socket.ConnectionInfo.Id.ToString("N");
 
         socket.OnOpen = () =>
         {
+            if (server != owner)
+            {
+                // The handshake finished after Stop (or after a restart).
+                try { socket.Close(); } catch { /* the connection is gone already */ }
+                return;
+            }
             if (!IsAuthorized(socket))
             {
-                Utilities.Log($"Refused a WebSocket client from {socket.ConnectionInfo.ClientIpAddress}: wrong or missing token.",
-                    Utilities.LogLevel.Warning);
-                socket.Send(Utilities.ToJson(new Newtonsoft.Json.Linq.JObject
-                {
-                    ["type"] = Ztreamer.ReservedType,
-                    ["event"] = "error",
-                    ["error"] = "unauthorized"
-                }));
-                socket.Close();
+                Refuse(socket);
                 return;
             }
 
             clients[id] = socket;
+            // Checked again once added: Stop and a token change close only the clients they
+            // can see, so one added while they ran must not stay.
+            if (server != owner || !IsAuthorized(socket))
+            {
+                clients.TryRemove(id, out _);
+                if (server == owner)
+                    Refuse(socket);
+                else
+                    try { socket.Close(); } catch { /* the connection is gone already */ }
+                return;
+            }
+
             string from = socket.ConnectionInfo.ClientIpAddress;
             MessageHub.Post(() =>
             {
@@ -222,6 +239,26 @@ internal sealed class WebSocketTransport : ITransport
             Utilities.Log($"WebSocket client error: {ex.Message}", Utilities.LogLevel.Debug);
             Drop(id, closeSocket: true);
         };
+    }
+
+    private static void Refuse(IWebSocketConnection socket)
+    {
+        Utilities.Log($"Refused a WebSocket client from {socket.ConnectionInfo.ClientIpAddress}: wrong or missing token.",
+            Utilities.LogLevel.Warning);
+        try
+        {
+            socket.Send(Utilities.ToJson(new Newtonsoft.Json.Linq.JObject
+            {
+                ["type"] = Ztreamer.ReservedType,
+                ["event"] = "error",
+                ["error"] = "unauthorized"
+            }));
+            socket.Close();
+        }
+        catch
+        {
+            /* the connection is gone already */
+        }
     }
 
     private bool IsAuthorized(IWebSocketConnection socket)

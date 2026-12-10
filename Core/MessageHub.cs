@@ -157,6 +157,12 @@ internal static class MessageHub
 
     private static void Dispatch(Incoming item)
     {
+        if (!IsFromLiveSource(item))
+        {
+            Utilities.Log($"Skipped ({item.Source}, sender no longer connected or UDP off): {item.Raw}", Utilities.LogLevel.Debug);
+            return;
+        }
+
         Utilities.Log($"Received ({item.Source}): {item.Raw}", Utilities.LogLevel.Debug);
 
         if (item.Source == MessageSource.Udp && !udpWarningLogged)
@@ -192,6 +198,23 @@ internal static class MessageHub
 
         if (!handled)
             ReportUnhandled(message);
+    }
+
+    /// <summary>
+    /// A message queued just before the relay stopped, from a client that has since been
+    /// disconnected (a token change, say), or over UDP while UDP is off, isn't handled.
+    /// </summary>
+    private static bool IsFromLiveSource(Incoming item)
+    {
+        switch (item.Source)
+        {
+            case MessageSource.WebSocket:
+                return WebSocket != null && WebSocket.IsRunning && WebSocket.HasClient(item.ClientId);
+            case MessageSource.Udp:
+                return Udp != null && Udp.IsAccepting;
+            default:
+                return true;
+        }
     }
 
     private static bool InvokeLegacy(ZtreamerMessage message)
