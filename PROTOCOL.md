@@ -45,11 +45,13 @@ If ZtreamerBot can't deliver the message, it answers the sender only:
 
 Every connected client receives every message the game sends. A mod's messages carry its `type`, so a client can ignore the types it doesn't care about.
 
-Mods can also send Streamer.bot style action requests:
+Mods can also send Streamer.bot style action requests, which the [DoAction dispatcher](#streamerbot) runs:
 
 ```json
 {"type":"workshop2playlist","request":"DoAction","action":{"name":"UpdateTrackQueueCount"},"args":{"queueCount":3},"id":"9f0c..."}
 ```
+
+`action` holds a `name`, an `id` (the action's id in Streamer.bot) or both. `args` is optional.
 
 ## Control messages
 
@@ -63,12 +65,23 @@ Messages with `"type":"ztreamer"` go to ZtreamerBot itself:
 ## Streamer.bot
 
 1. In ZtreamerBot's settings, check that `2. WebSocket` > `Enabled` is on.
-2. In Streamer.bot, open **Servers/Clients > WebSocket Clients**, right-click and choose **Add**.
-3. Set the endpoint to `ws://127.0.0.1:12335/`, turn on its auto-connect and reconnect options, and save it. Then connect it.
-4. To receive from the game, make an action with the **Core > WebSocket > Client > Websocket Client Message** trigger, on that client. The message is in `%message%`.
-5. To send to the game, use C#: `CPH.WebsocketSend("{\"type\":\"mymod\",\"action\":\"hello\"}", connection)`, where `connection` is the client's index in the WebSocket Clients list (the first is 0).
+2. In Streamer.bot, click **Import** and paste the contents of [StreamerBot/ZtreamerBot-Dispatcher.sb](StreamerBot/ZtreamerBot-Dispatcher.sb). This adds:
+   - the **ZtreamerBot** WebSocket client, for `ws://127.0.0.1:12335/`, which connects automatically;
+   - the **ZtreamerBot - DoAction Dispatcher** action.
+3. Check the client is connected in **Servers/Clients > WebSocket Clients**. If you set an access token, add `?token=<token>` to its endpoint.
+4. Importing while the client is trying to reconnect can leave Streamer.bot with two connections, so every message arrives twice. ZtreamerBot's log then shows `2 connected`. Restart Streamer.bot, or disconnect and reconnect the client, to fix it.
 
-Unlike Streamer.bot's UDP server, a WebSocket client doesn't run `DoAction` requests by itself. Your action reads `%message%` and decides what to run, for example with `CPH.RunAction(name)`.
+**The dispatcher** runs `DoAction` requests from the game, as Streamer.bot's UDP server does:
+- It finds the action by `id` first, then by `name`, and queues it in the action's own queue.
+- Each entry of `args` becomes an argument of the action. Numbers and booleans keep their type; objects and arrays arrive as JSON text.
+- The action also gets the dispatcher's own arguments, such as `%message%`.
+- It ignores every other message. An unknown action is logged as a warning.
+
+**Handling messages yourself:**
+- To receive from the game, make an action with the **Core > WebSocket > Client > Websocket Client Message** trigger on the ZtreamerBot client. The raw message is in `%message%`. This works alongside the dispatcher.
+- To send to the game, use C#: `CPH.WebsocketSend("{\"type\":\"mymod\",\"action\":\"hello\"}", connection)`. `connection` is the client's index in the WebSocket Clients list, starting at 0.
+
+The dispatcher's source and the script that builds the `.sb` are in [StreamerBot/](StreamerBot/).
 
 ## For mod authors (C#)
 

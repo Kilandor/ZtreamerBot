@@ -38,6 +38,11 @@
     <PackageReference Include="Fleck" Version="1.2.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Streamer.bot import sources: C# that runs inside Streamer.bot, not part of the mod. -->
+    <Compile Remove="StreamerBot/**" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

@@ -10,12 +10,15 @@ ZeepSDK [Mod.io](https://mod.io/g/zeepkist/m/zeepsdk) - [Github](https://github.
 - WebSocket server at `ws://127.0.0.1:12335/` that any tool can connect to, including Streamer.bot's WebSocket Clients
 - Mods and Zua scripts register a message type and receive only their own messages, on the game's main thread
 - Send to every connected tool, reply to one, or send Streamer.bot style `DoAction` requests
+- A ready-made Streamer.bot import that adds the client and runs `DoAction` requests, as Streamer.bot's UDP server did
 - Localhost only by default, with an optional access token for LAN connections and a button that generates a random one; changing the token disconnects connected clients
 - Start or stop the relay at any time, no need to relaunch the game
 - Optional auto-start on game launch
 - The 2.x UDP relay still works, but is deprecated and will be removed in 4.0
 
 ## Setup
+For Streamer.bot, click Import and paste the contents of **[StreamerBot/ZtreamerBot-Dispatcher.sb](StreamerBot/ZtreamerBot-Dispatcher.sb)**.
+
 See **[PROTOCOL.md](PROTOCOL.md)** for connecting Streamer.bot or your own tool, the message format, and the C# and Zua APIs. **[Examples/test-client.html](Examples/test-client.html)** is a small page you can open in a browser to test the connection.
 
 ## Upgrading from 2.x
