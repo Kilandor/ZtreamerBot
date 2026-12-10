@@ -261,9 +261,11 @@ internal sealed class WebSocketTransport : ITransport
     {
         // A browser sends the page's Origin; tools such as Streamer.bot don't. With no token,
         // a browser is refused, or any web page open on this computer could connect.
-        if (string.IsNullOrEmpty(token()))
+        // The token is read once, so a change part-way through can't mix the two rules.
+        string expected = token();
+        if (string.IsNullOrEmpty(expected))
             return string.IsNullOrEmpty(socket.ConnectionInfo.Origin) ? null : BrowserNeedsToken;
-        return IsAuthorized(socket) ? null : Unauthorized;
+        return HasToken(socket, expected) ? null : Unauthorized;
     }
 
     private static void Refuse(IWebSocketConnection socket, string reason)
@@ -289,11 +291,9 @@ internal sealed class WebSocketTransport : ITransport
         }
     }
 
-    private bool IsAuthorized(IWebSocketConnection socket)
+    /// <summary>Whether the URL's ?token= (percent-decoded) matches the expected token.</summary>
+    private static bool HasToken(IWebSocketConnection socket, string expected)
     {
-        string expected = token();
-        if (string.IsNullOrEmpty(expected))
-            return true;
         string path = socket.ConnectionInfo.Path ?? "";
         int query = path.IndexOf('?');
         if (query < 0)
