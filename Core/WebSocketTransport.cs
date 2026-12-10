@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using Fleck;
-using ZeepSDK.Messaging;
 
 namespace ZtreamerBot;
 
@@ -111,9 +111,10 @@ internal sealed class WebSocketTransport : ITransport
             ["error"] = reason
         });
         int closed = 0;
-        foreach (IWebSocketConnection client in clients.Values.ToList())
+        foreach (KeyValuePair<string, IWebSocketConnection> pair in clients.ToList())
         {
-            SendTo(client, notice);
+            IWebSocketConnection client = pair.Value;
+            SendTo(pair.Key, client, notice);
             try
             {
                 client.Close(4001);
@@ -130,20 +131,24 @@ internal sealed class WebSocketTransport : ITransport
     public bool Send(string json)
     {
         bool sent = false;
-        foreach (IWebSocketConnection client in clients.Values)
-            sent |= SendTo(client, json);
+        foreach (KeyValuePair<string, IWebSocketConnection> pair in clients.ToList())
+            sent |= SendTo(pair.Key, pair.Value, json);
         return sent;
     }
 
     public bool SendTo(string clientId, string json)
     {
-        return clientId != null && clients.TryGetValue(clientId, out IWebSocketConnection client) && SendTo(client, json);
+        return clientId != null && clients.TryGetValue(clientId, out IWebSocketConnection client) && SendTo(clientId, client, json);
     }
 
-    private static bool SendTo(IWebSocketConnection client, string json)
+    // A client that can't be sent to is gone, so it's dropped rather than kept as a dead entry.
+    private bool SendTo(string id, IWebSocketConnection client, string json)
     {
         if (!client.IsAvailable)
+        {
+            Drop(id, closeSocket: true);
             return false;
+        }
         try
         {
             client.Send(json);
@@ -152,8 +157,29 @@ internal sealed class WebSocketTransport : ITransport
         catch (Exception ex)
         {
             Utilities.Log($"WebSocket send failed: {ex.Message}", Utilities.LogLevel.Warning);
+            Drop(id, closeSocket: true);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Removes a client and reports the disconnect. Close, error and a failed send can all get
+    /// here for the same client; only the first one that removes it logs.
+    /// </summary>
+    private void Drop(string id, bool closeSocket)
+    {
+        if (!clients.TryRemove(id, out IWebSocketConnection socket))
+            return;
+        if (closeSocket)
+        {
+            try { socket.Close(); } catch { /* the connection is gone already */ }
+        }
+        MessageHub.Post(() =>
+        {
+            Utilities.Log($"WebSocket client disconnected ({ClientCount} connected).");
+            if (server != null)
+                Utilities.Toast($"ZtreamerBot: client disconnected ({ClientCount})");
+        });
     }
 
     // Runs on a Fleck worker thread for each new connection.
@@ -182,22 +208,12 @@ internal sealed class WebSocketTransport : ITransport
             MessageHub.Post(() =>
             {
                 Utilities.Log($"WebSocket client connected from {from} ({ClientCount} connected).");
-                MessengerApi.Log($"ZtreamerBot: client connected ({ClientCount})");
                 SendTo(id, Utilities.ToJson(MessageHub.HelloMessage()));
+                Utilities.Toast($"ZtreamerBot: client connected ({ClientCount})");
             });
         };
 
-        socket.OnClose = () =>
-        {
-            if (!clients.TryRemove(id, out _))
-                return;
-            MessageHub.Post(() =>
-            {
-                Utilities.Log($"WebSocket client disconnected ({ClientCount} connected).");
-                if (server != null)
-                    MessengerApi.Log($"ZtreamerBot: client disconnected ({ClientCount})");
-            });
-        };
+        socket.OnClose = () => Drop(id, closeSocket: false);
 
         socket.OnMessage = message =>
         {
@@ -205,8 +221,13 @@ internal sealed class WebSocketTransport : ITransport
                 MessageHub.Enqueue(message, MessageSource.WebSocket, id);
         };
 
+        // Fleck doesn't always raise OnClose after an error (a client killed mid-connection,
+        // for one), so an error drops the client too.
         socket.OnError = ex =>
+        {
             Utilities.Log($"WebSocket client error: {ex.Message}", Utilities.LogLevel.Debug);
+            Drop(id, closeSocket: true);
+        };
     }
 
     private bool IsAuthorized(IWebSocketConnection socket)

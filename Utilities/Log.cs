@@ -12,6 +12,22 @@ public partial class Utilities
         Error = 3
     }
 
+    /// <summary>
+    /// Shows an in-game toast. The messenger doesn't exist until the game has loaded, and a
+    /// client can connect before that, so a toast that can't be shown is skipped.
+    /// </summary>
+    public static void Toast(string message)
+    {
+        try
+        {
+            ZeepSDK.Messaging.MessengerApi.Log(message);
+        }
+        catch (System.Exception ex)
+        {
+            Log($"Toast skipped ({ex.GetType().Name}): {message}", LogLevel.Debug);
+        }
+    }
+
     public static void Log(string message, LogLevel level = LogLevel.Info)
     {
         ManualLogSource logger = Plugin.baseLogger;
