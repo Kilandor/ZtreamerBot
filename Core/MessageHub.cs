@@ -8,7 +8,8 @@ namespace ZtreamerBot;
 /// <summary>
 /// The relay at the centre of ZtreamerBot. Transports hand received messages to it from their
 /// own threads; <see cref="Drain"/> runs on Unity's main thread (Plugin.Update) and delivers them
-/// by <c>type</c> to registered mods, Zua scripts and the legacy API. Sends go to every running transport.
+/// by <c>type</c> to registered mods, Zua scripts and the legacy API. Sends from the current API go
+/// to WebSocket clients; sends from the 2.x API go over UDP (see <see cref="BroadcastLegacy"/>).
 /// </summary>
 internal static class MessageHub
 {
@@ -30,6 +31,7 @@ internal static class MessageHub
     private static readonly ConcurrentQueue<Action> mainThreadActions = new();
     private static readonly HashSet<string> reportedUnhandledTypes = new(StringComparer.Ordinal);
     private static bool udpWarningLogged;
+    private static bool legacyDropLogged;
     private static bool wasConnected;
 
     // Bounds the work done in one frame so a flood of messages can't stall the game.
@@ -91,19 +93,59 @@ internal static class MessageHub
         while (incoming.TryDequeue(out _)) { }
     }
 
-    /// <summary>Sends to every running transport. Returns true when at least one sent it.</summary>
+    /// <summary>
+    /// Sends to every WebSocket client. Used by the current API (channels and Zua). UDP is left
+    /// out so a DoAction can't run twice when Streamer.bot has both its UDP server and the
+    /// dispatcher on.
+    /// </summary>
     internal static bool Broadcast(string json)
     {
-        if (string.IsNullOrEmpty(json) || Plugin.Instance == null || !Plugin.Instance.modEnabled.Value)
+        if (!CanSend(json))
             return false;
-        bool sent = false;
-        if (WebSocket != null && WebSocket.IsRunning)
-            sent |= WebSocket.Send(json);
-        if (Udp != null && Udp.CanSend)
-            sent |= Udp.Send(json);
+        bool sent = WebSocket != null && WebSocket.IsRunning && WebSocket.Send(json);
         Utilities.Log($"Sent: {json}", Utilities.LogLevel.Debug);
         return sent;
     }
+
+    /// <summary>
+    /// Sends for the 2.x API (UDPBroadcast.Send). Goes over UDP while UDP is on. When it's off,
+    /// goes to WebSocket clients instead if "Relay to WebSocket when UDP is off" is on, and is
+    /// dropped otherwise.
+    /// </summary>
+    internal static bool BroadcastLegacy(string json)
+    {
+        if (!CanSend(json))
+            return false;
+        Plugin plugin = Plugin.Instance;
+        if (plugin.udpEnabled.Value)
+            return SendUdp(json);
+        if (plugin.udpRelayToWebSocket.Value && plugin.webSocketEnabled.Value)
+        {
+            bool sent = WebSocket != null && WebSocket.IsRunning && WebSocket.Send(json);
+            Utilities.Log($"Sent (2.x API, relayed to WebSocket): {json}", Utilities.LogLevel.Debug);
+            return sent;
+        }
+        if (!legacyDropLogged)
+        {
+            legacyDropLogged = true;
+            Utilities.Log("Dropping sends from the 2.x API (UDPBroadcast.Send): UDP is off and relaying them " +
+                          "to WebSocket is off or WebSocket is off.", Utilities.LogLevel.Debug);
+        }
+        return false;
+    }
+
+    /// <summary>Sends over UDP only, e.g. a reply to a message that arrived over UDP.</summary>
+    internal static bool SendUdp(string json)
+    {
+        if (!CanSend(json))
+            return false;
+        bool sent = Udp != null && Udp.CanSend && Udp.Send(json);
+        Utilities.Log($"Sent (UDP): {json}", Utilities.LogLevel.Debug);
+        return sent;
+    }
+
+    private static bool CanSend(string json) =>
+        !string.IsNullOrEmpty(json) && Plugin.Instance != null && Plugin.Instance.modEnabled.Value;
 
     /// <summary>Sends to one WebSocket client.</summary>
     internal static bool SendTo(string clientId, string json)

@@ -22,7 +22,12 @@ For Streamer.bot, click Import and paste the contents of **[StreamerBot/Ztreamer
 See **[PROTOCOL.md](PROTOCOL.md)** for connecting Streamer.bot or your own tool, the message format, and the C# and Zua APIs. **[Examples/test-client.html](Examples/test-client.html)** is a small page you can open in a browser to test the connection.
 
 ## Upgrading from 2.x
-Mods built for 2.x keep working: `StreamerBotUDPAction` and `UDPBroadcast.Send` still receive and send every message, over WebSocket and UDP. They are marked obsolete and will be removed in 4.0, so move to `Ztreamer.Register`. UDP stays on by default, and your UDP port settings carry over.
+Mods built for 2.x keep working:
+- `StreamerBotUDPAction` still receives every message, over WebSocket and UDP.
+- `UDPBroadcast.Send` sends over UDP while UDP is on. When UDP is off, it sends to WebSocket clients instead, unless you turn off `Relay to WebSocket when UDP is off`.
+- Mods on the current API send to WebSocket clients only.
+
+The 2.x members are marked obsolete and will be removed in 4.0, so move to `Ztreamer.Register`. UDP stays on by default, and your UDP port settings carry over.
 
 ## Special Credit
 - [Metalted](https://github.com/metalted) - Created the original plugin.

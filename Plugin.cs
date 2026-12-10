@@ -37,6 +37,7 @@ namespace ZtreamerBot
         public ConfigEntry<string> webSocketToken;
 
         public ConfigEntry<bool> udpEnabled;
+        public ConfigEntry<bool> udpRelayToWebSocket;
         public ConfigEntry<int> udpListenPort;
         public ConfigEntry<int> udpBroadcastPort;
 
@@ -149,7 +150,11 @@ namespace ZtreamerBot
             generateToken.SettingChanged += (_, _) => GenerateAccessToken();
 
             udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
-                "The old UDP relay. Deprecated: removed in ZtreamerBot 4.0.");
+                "The old UDP relay. Deprecated: removed in ZtreamerBot 4.0.\n" +
+                "While on, mods on the 2.x API send over UDP only.");
+            udpRelayToWebSocket = Config.Bind("3. UDP (deprecated)", "Relay to WebSocket when UDP is off", true,
+                "When UDP is off, send what mods on the 2.x API send to\n" +
+                "WebSocket clients instead. Off: those sends are dropped.");
             udpListenPort = BindRenamed("3. UDP (deprecated)", "Listen Port", 12333,
                 "Must match the port in Streamer.bot's UDP Broadcast sub-action.\n" +
                 "Stop and start the relay to apply.",
@@ -170,7 +175,7 @@ namespace ZtreamerBot
             {
                 modEnabled, autoStart,
                 webSocketEnabled, webSocketPort, webSocketAllowLan, webSocketToken, generateToken,
-                udpEnabled, udpListenPort, udpBroadcastPort,
+                udpEnabled, udpRelayToWebSocket, udpListenPort, udpBroadcastPort,
                 startServer, stopServer,
                 debugEnabled
             }));
@@ -306,7 +311,10 @@ namespace ZtreamerBot
     [Obsolete("Use Ztreamer.Register(type) and the channel's Send or DoAction. Removed in 4.0.")]
     public static class UDPBroadcast
     {
-        /// <summary>Sends the data as JSON to every running transport (WebSocket clients and UDP).</summary>
+        /// <summary>
+        /// Sends the data as JSON over UDP. When UDP is off, sends to WebSocket clients instead if
+        /// "Relay to WebSocket when UDP is off" is on.
+        /// </summary>
         public static void Send<T>(T data)
         {
             if (data == null)
@@ -316,7 +324,7 @@ namespace ZtreamerBot
             }
             string json = JsonConvert.SerializeObject(data, Formatting.None);
             // 2.x could be called from any thread; sends are safe from any thread, so send now.
-            MessageHub.Broadcast(json);
+            MessageHub.BroadcastLegacy(json);
         }
     }
 }

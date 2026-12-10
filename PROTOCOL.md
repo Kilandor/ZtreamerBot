@@ -137,3 +137,10 @@ end
 ## UDP (deprecated)
 
 The 2.x UDP relay still works: ZtreamerBot listens on UDP port 12333 and broadcasts to port 12334, and those messages go through the same relay. It is deprecated and will be removed in 4.0, along with `StreamerBotUDPAction`, `UDPBroadcast` and the `Streamerbot_OnUDP` Zua event. Until then, those legacy members receive every message, whatever its type and whichever way it arrived.
+
+**Where each send goes:**
+- **The current API** (`channel.Send`, `channel.DoAction`, Zua `Ztreamer.Send` and `Ztreamer.DoAction`) sends to WebSocket clients only. A reply to a message that came in over UDP goes back over UDP.
+- **The 2.x API** (`UDPBroadcast.Send`) sends over UDP only while `3. UDP (deprecated)` > `Enabled` is on.
+- **When UDP is off,** `Relay to WebSocket when UDP is off` (default on) sends 2.x API messages to WebSocket clients instead, where the dispatcher runs their `DoAction` requests. With that setting off, they are dropped.
+
+Each message goes out one way only, so a `DoAction` never runs twice when Streamer.bot has both its UDP server and the dispatcher on.

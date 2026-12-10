@@ -40,8 +40,8 @@ public sealed class ZtreamerMessage
     public string ClientId { get; }
 
     /// <summary>
-    /// Sends a reply to the client this message came from only. Falls back to every client
-    /// when that isn't possible (UDP has no way to reply to one sender).
+    /// Sends a reply to the client this message came from only. A message that arrived over UDP
+    /// is answered over UDP (it has no way to reply to one sender).
     /// </summary>
     public bool Reply(object payload)
     {
@@ -53,6 +53,8 @@ public sealed class ZtreamerMessage
             return false;
         if (Source == MessageSource.WebSocket && ClientId != null)
             return MessageHub.SendTo(ClientId, json);
+        if (Source == MessageSource.Udp)
+            return MessageHub.SendUdp(json);
         return MessageHub.Broadcast(json);
     }
 }
