@@ -38,8 +38,90 @@ internal static class ZuaEvents
         return true;
     }
 
-    /// <summary>Converts a Lua value into JSON (a table with keys 1..n becomes an array).</summary>
-    internal static JToken ToJson(DynValue value)
+    // Limits on what a script can send, so a mistake fails the send instead of the game.
+    private const int MaxDepth = 64;
+    private const int MaxValues = 100000;
+
+    /// <summary>
+    /// Converts a Lua value into JSON (a table with keys 1..n becomes an array). Returns false, with
+    /// the reason in <paramref name="error"/>, for a table that contains itself or is too large.
+    /// </summary>
+    internal static bool TryToJson(DynValue value, out JToken json, out string error)
+    {
+        try
+        {
+            json = new LuaToJson().Convert(value, 0);
+            error = null;
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            json = null;
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private sealed class LuaToJson
+    {
+        private readonly HashSet<Table> path = new();
+        private int values;
+
+        public JToken Convert(DynValue value, int depth)
+        {
+            if (++values > MaxValues)
+                throw new InvalidOperationException($"the data has more than {MaxValues} values.");
+            return value?.Type == DataType.Table ? Convert(value.Table, depth) : ToJson(value);
+        }
+
+        private JToken Convert(Table table, int depth)
+        {
+            if (table == null)
+                return new JObject();
+            if (depth >= MaxDepth)
+                throw new InvalidOperationException($"the data is nested more than {MaxDepth} tables deep.");
+            if (!path.Add(table))
+                throw new InvalidOperationException("a table contains itself.");
+            try
+            {
+                int length = table.Length;
+                bool isArray = length > 0;
+                int count = 0;
+                foreach (TablePair pair in table.Pairs)
+                {
+                    if (!pair.Value.IsNil())
+                        count++;
+                }
+                if (count != length)
+                    isArray = false;
+
+                if (isArray)
+                {
+                    var array = new JArray();
+                    for (int i = 1; i <= length; i++)
+                        array.Add(Convert(table.Get(i), depth + 1));
+                    return array;
+                }
+
+                var obj = new JObject();
+                foreach (TablePair pair in table.Pairs)
+                {
+                    if (pair.Value.IsNil())
+                        continue;
+                    string key = pair.Key.Type == DataType.String ? pair.Key.String : pair.Key.ToPrintString();
+                    obj[key] = Convert(pair.Value, depth + 1);
+                }
+                return obj;
+            }
+            finally
+            {
+                path.Remove(table);
+            }
+        }
+    }
+
+    /// <summary>Converts a Lua value that isn't a table into JSON.</summary>
+    private static JToken ToJson(DynValue value)
     {
         if (value == null)
             return JValue.CreateNull();
@@ -57,40 +139,9 @@ internal static class ZuaEvents
                 return new JValue(number);
             case DataType.String:
                 return new JValue(value.String);
-            case DataType.Table:
-                return ToJson(value.Table);
             default:
                 return new JValue(value.ToPrintString());
         }
-    }
-
-    internal static JToken ToJson(Table table)
-    {
-        if (table == null)
-            return new JObject();
-        int length = table.Length;
-        bool isArray = length > 0;
-        int count = 0;
-        foreach (TablePair _ in table.Pairs)
-            count++;
-        if (count != length)
-            isArray = false;
-
-        if (isArray)
-        {
-            var array = new JArray();
-            for (int i = 1; i <= length; i++)
-                array.Add(ToJson(table.Get(i)));
-            return array;
-        }
-
-        var obj = new JObject();
-        foreach (TablePair pair in table.Pairs)
-        {
-            string key = pair.Key.Type == DataType.String ? pair.Key.String : pair.Key.ToPrintString();
-            obj[key] = ToJson(pair.Value);
-        }
-        return obj;
     }
 }
 
@@ -183,7 +234,12 @@ public static class ZuaFunctions
                 Utilities.Log($"Zua Ztreamer.Send: register '{type}' with Ztreamer.Register first.", Utilities.LogLevel.Error);
                 return false;
             }
-            if (ZuaEvents.ToJson(data) is not JObject obj)
+            if (!ZuaEvents.TryToJson(data, out JToken json, out string error))
+            {
+                Utilities.Log($"Zua Ztreamer.Send: {error}", Utilities.LogLevel.Error);
+                return false;
+            }
+            if (json is not JObject obj)
             {
                 Utilities.Log("Zua Ztreamer.Send: data must be a table with named fields.", Utilities.LogLevel.Error);
                 return false;
@@ -207,7 +263,11 @@ public static class ZuaFunctions
             }
             if (string.IsNullOrEmpty(actionName))
                 return false;
-            JToken argsJson = ZuaEvents.ToJson(args);
+            if (!ZuaEvents.TryToJson(args, out JToken argsJson, out string error))
+            {
+                Utilities.Log($"Zua Ztreamer.DoAction: {error}", Utilities.LogLevel.Error);
+                return false;
+            }
             var request = new JObject
             {
                 ["type"] = type,
