@@ -50,7 +50,7 @@
   <!-- Stages everything the mod ships in bin/<Configuration>/net472/_dist; the release workflow zips that folder. -->
   <Target Name="StageDist" AfterTargets="Build">
     <ItemGroup>
-      <DistFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)$(AssemblyName).pdb;$(OutDir)Fleck.dll" />
+      <DistFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)$(AssemblyName).pdb;$(OutDir)Fleck.dll;THIRD-PARTY-NOTICES.txt" />
     </ItemGroup>
     <RemoveDir Directories="$(OutDir)_dist" />
     <Copy SourceFiles="@(DistFiles)" DestinationFolder="$(OutDir)_dist" />
