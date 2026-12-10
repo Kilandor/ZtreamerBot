@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -16,7 +17,14 @@ public partial class Utilities
             return null;
         try
         {
-            return JToken.Parse(json) as JObject;
+            // Dates stay strings: by default Json.NET turns ISO 8601 text into DateTime values.
+            using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+            {
+                JToken token = JToken.ReadFrom(reader);
+                if (reader.Read())
+                    throw new JsonReaderException("Additional text after the JSON value.");
+                return token as JObject;
+            }
         }
         catch (JsonException ex)
         {
