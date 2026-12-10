@@ -2,7 +2,7 @@
 
 ZtreamerBot is a relay. It runs a WebSocket server inside Zeepkist, and passes JSON messages between the tools that connect to it (Streamer.bot, scripts, overlays, bots) and the mods or Zua scripts in the game.
 
-Every message carries a `type`. A mod registers the types it owns, and it receives only messages of those types.
+Every message carries a `type`. A mod registers the types it owns, and its channel receives only messages of those types. Zua scripts share one event for every type a script registered, so a script checks `type` (see [For Zua scripts](#for-zua-scripts)).
 
 ## Connecting
 
@@ -123,6 +123,10 @@ function OnLoad()
 end
 
 function Ztreamer_OnMessage(type, data)
+    -- Every loaded script gets every Zua-registered type here, so check yours first.
+    if type ~= "myscript" then
+        return
+    end
     -- data is a plain Lua table, nested objects and arrays included
     if data.action == "hello" then
         Ztreamer.Send("myscript", { action = "hi", from = "zeepkist" })
