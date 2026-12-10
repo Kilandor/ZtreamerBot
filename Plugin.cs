@@ -9,6 +9,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using ZeepSDK.Messaging;
 using ZeepSDK.Scripting;
+using ZeepSDK.Settings;
 
 namespace ZtreamerBot
 {
@@ -92,7 +93,8 @@ namespace ZtreamerBot
 
         private void ConfigSetup()
         {
-            modEnabled = Config.Bind("1. General", "Plugin Enabled", true, "Is the plugin currently enabled?");
+            // Descriptions are wrapped at about 70 characters so they fit the settings window.
+            modEnabled = Config.Bind("1. General", "Plugin Enabled", true, "Turns ZtreamerBot on or off.");
             modEnabled.SettingChanged += OnModEnabledChanged;
             autoStart = Config.Bind("1. General", "Auto-Start when launching zeepkist", true,
                 "Start the relay when the game starts.");
@@ -100,25 +102,27 @@ namespace ZtreamerBot
             webSocketEnabled = Config.Bind("2. WebSocket", "Enabled", true,
                 "Run the WebSocket server that tools such as Streamer.bot connect to.");
             webSocketPort = Config.Bind("2. WebSocket", "Port", 12335,
-                new ConfigDescription("Clients connect to ws://127.0.0.1:<port>/. Stop and start the relay to apply.",
+                new ConfigDescription("Clients connect to ws://127.0.0.1:<port>/.\n" +
+                                      "Stop and start the relay to apply.",
                     new AcceptableValueRange<int>(1, 65535)));
             webSocketAllowLan = Config.Bind("2. WebSocket", "Allow LAN Connections", false,
-                "Accept connections from other computers, not just this one. Set an access token if you turn this on. " +
-                "Stop and start the relay to apply.");
+                "Accept connections from other computers. Set an access token\n" +
+                "if you turn this on. Stop and start the relay to apply.");
             webSocketToken = Config.Bind("2. WebSocket", "Access Token", "",
-                "Optional. When set, clients must connect with ?token=<value> on the URL.");
+                "Optional. Clients must connect with ?token=<value> on the URL.");
             generateToken = Config.Bind("2. WebSocket", "Generate Access Token", false,
-                "[Button] Sets Access Token to a new random value. Clients must then connect with ?token=<value>. " +
-                "The token is checked when a client connects, so clients already connected stay connected.");
+                "[Button] Sets Access Token to a new random value.\n" +
+                "Clients that are already connected stay connected.");
             generateToken.SettingChanged += (_, _) => GenerateAccessToken();
 
             udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
-                "The old UDP relay. Deprecated: it will be removed in ZtreamerBot 4.0. Move to WebSocket.");
+                "The old UDP relay. Deprecated: removed in ZtreamerBot 4.0.");
             udpListenPort = BindRenamed("3. UDP (deprecated)", "Listen Port", 12333,
-                "The port to listen on. Should match the port in Streamer.bot's UDP Broadcast sub-action. Stop and start the relay to apply.",
+                "Must match the port in Streamer.bot's UDP Broadcast sub-action.\n" +
+                "Stop and start the relay to apply.",
                 ("1. General", "UDP Listen Port"));
             udpBroadcastPort = BindRenamed("3. UDP (deprecated)", "Broadcast Port", 12334,
-                "The port to broadcast on. Should match Streamer.bot's UDP Server port.",
+                "Must match Streamer.bot's UDP Server port.",
                 ("1. General", "UDP Broadcast Port"));
 
             startServer = Config.Bind("4. Server Controls", "Start Server", false, "[Button] Starts the relay.");
@@ -126,7 +130,17 @@ namespace ZtreamerBot
             stopServer = Config.Bind("4. Server Controls", "Stop Server", false, "[Button] Stops the relay.");
             stopServer.SettingChanged += (_, _) => StopRelay(fromUser: true);
 
-            debugEnabled = Config.Bind("9. Dev / Debug", "Debug Logs", false, "Provides extra output in logs for troubleshooting.");
+            debugEnabled = Config.Bind("9. Dev / Debug", "Debug Logs", false, "Extra log output for troubleshooting.");
+
+            // ZeepSDK lists a section's entries alphabetically; this puts them in the order above.
+            SettingsApi.RegisterModSettingsDrawers(this, context => SettingsLayout.Build(context, new ConfigEntryBase[]
+            {
+                modEnabled, autoStart,
+                webSocketEnabled, webSocketPort, webSocketAllowLan, webSocketToken, generateToken,
+                udpEnabled, udpListenPort, udpBroadcastPort,
+                startServer, stopServer,
+                debugEnabled
+            }));
         }
 
         /// <summary>Binds a setting and carries over its value from where 2.x kept it.</summary>
