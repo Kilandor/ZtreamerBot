@@ -27,10 +27,8 @@ public partial class Utilities
                 logger.LogWarning(message);
                 break;
             case LogLevel.Debug:
-                // BepInEx hides its Debug level by default, so debug lines are written as Info
-                // once the "Debug Logs" setting is on.
                 if (Plugin.Instance != null && Plugin.Instance.debugEnabled != null && Plugin.Instance.debugEnabled.Value)
-                    logger.LogInfo("[Debug] " + message);
+                    logger.LogDebug(message);
                 break;
             case LogLevel.Error:
                 logger.LogError(message);
