@@ -31,6 +31,7 @@ internal static class MessageHub
     private static readonly ConcurrentQueue<Incoming> incoming = new();
     private static readonly ConcurrentQueue<Action> mainThreadActions = new();
     private static readonly HashSet<string> reportedUnhandledTypes = new(StringComparer.Ordinal);
+    private const int MaxReportedUnhandledTypes = 100;
     private static bool udpWarningLogged;
     private static bool legacyDropLogged;
     private static bool wasConnected;
@@ -112,6 +113,7 @@ internal static class MessageHub
     {
         while (incoming.TryDequeue(out _))
             Interlocked.Decrement(ref queuedCount);
+        reportedUnhandledTypes.Clear();
     }
 
     /// <summary>
@@ -266,7 +268,9 @@ internal static class MessageHub
     private static void ReportUnhandled(ZtreamerMessage message)
     {
         string key = message.Json == null ? "(not a JSON object)" : message.Type ?? "(no type)";
-        if (reportedUnhandledTypes.Add(key))
+        // The list only stops repeat warnings, so it stops growing at a limit; past that, unknown
+        // types are dropped without a warning until the relay is stopped.
+        if (reportedUnhandledTypes.Count < MaxReportedUnhandledTypes && reportedUnhandledTypes.Add(key))
             Utilities.Log($"No mod or script registered the message type {key}; dropping messages of that type.",
                 Utilities.LogLevel.Warning);
 
