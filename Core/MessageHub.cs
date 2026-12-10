@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 
 namespace ZtreamerBot;
@@ -37,6 +38,12 @@ internal static class MessageHub
     // Bounds the work done in one frame so a flood of messages can't stall the game.
     private const int MaxMessagesPerFrame = 200;
 
+    // Bounds the messages waiting to be handled, so a client that sends faster than the game
+    // handles them can't use up memory. Messages past this are dropped.
+    private const int MaxQueuedMessages = 10000;
+    private static int queuedCount;
+    private static int droppedCount;
+
     internal static WebSocketTransport WebSocket { get; set; }
     internal static UdpTransport Udp { get; set; }
 
@@ -47,6 +54,13 @@ internal static class MessageHub
     {
         if (raw == null)
             return;
+        if (Interlocked.Increment(ref queuedCount) > MaxQueuedMessages)
+        {
+            Interlocked.Decrement(ref queuedCount);
+            // Reported from Drain, once per run of drops, rather than from this thread.
+            Interlocked.Increment(ref droppedCount);
+            return;
+        }
         incoming.Enqueue(new Incoming(raw, source, clientId));
     }
 
@@ -74,8 +88,14 @@ internal static class MessageHub
 
         UpdateConnectionState();
 
+        int dropped = Interlocked.Exchange(ref droppedCount, 0);
+        if (dropped > 0)
+            Utilities.Log($"Dropped {dropped} incoming message(s): more than {MaxQueuedMessages} were waiting. " +
+                          "A client is sending faster than the game can handle.", Utilities.LogLevel.Warning);
+
         for (int i = 0; i < MaxMessagesPerFrame && incoming.TryDequeue(out Incoming item); i++)
         {
+            Interlocked.Decrement(ref queuedCount);
             try
             {
                 Dispatch(item);
@@ -90,7 +110,8 @@ internal static class MessageHub
     /// <summary>Drops anything still queued, for example when the relay is stopped.</summary>
     internal static void Clear()
     {
-        while (incoming.TryDequeue(out _)) { }
+        while (incoming.TryDequeue(out _))
+            Interlocked.Decrement(ref queuedCount);
     }
 
     /// <summary>
