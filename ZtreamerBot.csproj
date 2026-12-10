@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
-    <Description>Bring the power of UDP to Zeepkist to allow for events from things such as Streamerbot or other tools, to then integrate with a Zua script.</Description>
-    <Version>2.0.0</Version>
+    <Description>Relays JSON messages between Zeepkist mods and outside tools such as Streamer.bot, over WebSocket (and legacy UDP).</Description>
+    <Version>3.0.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>
@@ -15,6 +15,8 @@
     <Product>ZtreamerBot</Product>
     <RunPostBuildEvent>Always</RunPostBuildEvent>
     <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
@@ -25,17 +27,28 @@
     <DebugType>full</DebugType>
     <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
-  
+
   <ItemGroup>
-    <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
-    <PackageReference Include="BepInEx.Core" Version="5.*" />
-    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
-    <PackageReference Include="Zeepkist.GameLibs" Version="17.15.1867" />
-    <PackageReference Include="ZeepSDK" Version="1.*" />
+    <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.10.2087" ExcludeAssets="runtime" />
+    <PackageReference Include="ZeepSDK" Version="2.7.6" ExcludeAssets="runtime" />
+    <!-- WebSocket server. Shipped next to ZtreamerBot.dll (see the _dist target below). -->
+    <PackageReference Include="Fleck" Version="1.2.0" />
   </ItemGroup>
-  
+
   <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
-    
+
+  <!-- Stages everything the mod ships in bin/<Configuration>/net472/_dist; the release workflow zips that folder. -->
+  <Target Name="StageDist" AfterTargets="Build">
+    <ItemGroup>
+      <DistFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)$(AssemblyName).pdb;$(OutDir)Fleck.dll;THIRD-PARTY-NOTICES.txt" />
+    </ItemGroup>
+    <RemoveDir Directories="$(OutDir)_dist" />
+    <Copy SourceFiles="@(DistFiles)" DestinationFolder="$(OutDir)_dist" />
+  </Target>
+
 </Project>

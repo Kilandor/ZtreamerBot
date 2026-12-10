@@ -83,8 +83,8 @@ jobs:
         id: pack
         shell: pwsh
         run: |
-          # Ships bin/Release/net472/_dist (dll, pdb and lib/ dependencies) when the
-          # csproj stages one, otherwise just the dll and pdb.
+          # Ships bin/Release/net472/_dist (dll, pdb, Fleck.dll and the third-party
+          # notices) when the csproj stages one, otherwise just the dll and pdb.
           $out = "bin/Release/net472"
           $files = @("$out/$env:PROJECT.dll", "$out/$env:PROJECT.pdb")
           if (Test-Path "$out/_dist") { $files = @("$out/_dist/*") }
