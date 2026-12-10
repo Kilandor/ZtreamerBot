@@ -11,7 +11,7 @@ Every message carries a `type`. A mod registers the types it owns, and it receiv
 | URL | `ws://127.0.0.1:12335/` |
 | Port | 12335 (`2. WebSocket` > `Port`) |
 | Other computers | Refused unless `Allow LAN Connections` is on |
-| Access token | None. When `Access Token` is set, connect to `ws://127.0.0.1:12335/?token=<token>` |
+| Access token | None. When `Access Token` is set, connect to `ws://127.0.0.1:12335/?token=<token>`. The `Generate Access Token` button sets a new random one; it is checked when a client connects, so clients already connected stay connected. |
 
 Messages are UTF-8 text frames, each holding one JSON object. Binary frames are ignored.
 

@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -36,6 +38,7 @@ namespace ZtreamerBot
         public ConfigEntry<int> udpListenPort;
         public ConfigEntry<int> udpBroadcastPort;
 
+        public static ConfigEntry<bool> generateToken;
         public static ConfigEntry<bool> startServer;
         public static ConfigEntry<bool> stopServer;
         public ConfigEntry<bool> debugEnabled;
@@ -104,6 +107,10 @@ namespace ZtreamerBot
                 "Stop and start the relay to apply.");
             webSocketToken = Config.Bind("2. WebSocket", "Access Token", "",
                 "Optional. When set, clients must connect with ?token=<value> on the URL.");
+            generateToken = Config.Bind("2. WebSocket", "Generate Access Token", false,
+                "[Button] Sets Access Token to a new random value. Clients must then connect with ?token=<value>. " +
+                "The token is checked when a client connects, so clients already connected stay connected.");
+            generateToken.SettingChanged += (_, _) => GenerateAccessToken();
 
             udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
                 "The old UDP relay. Deprecated: it will be removed in ZtreamerBot 4.0. Move to WebSocket.");
@@ -136,6 +143,21 @@ namespace ZtreamerBot
                 Config.Save();
             }
             return entry;
+        }
+
+        /// <summary>Sets the access token to 32 random bytes as hex. Runs on the main thread (settings UI).</summary>
+        private void GenerateAccessToken()
+        {
+            byte[] bytes = new byte[32];
+            using (var rng = new RNGCryptoServiceProvider())
+                rng.GetBytes(bytes);
+            var hex = new StringBuilder(bytes.Length * 2);
+            foreach (byte b in bytes)
+                hex.Append(b.ToString("x2"));
+            webSocketToken.Value = hex.ToString();
+            Utilities.Log("Generated a new WebSocket access token.");
+            MessengerApi.LogSuccess("ZtreamerBot: new access token set. Update your clients' URL (?token=...). " +
+                                    "Clients already connected stay connected.");
         }
 
         private void OnModEnabledChanged(object sender, EventArgs e)
