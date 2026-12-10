@@ -133,7 +133,8 @@ namespace ZtreamerBot
                 "Start the relay when the game starts.");
 
             webSocketEnabled = Config.Bind("2. WebSocket", "Enabled", true,
-                "Run the WebSocket server that tools such as Streamer.bot connect to.");
+                "Run the WebSocket server that tools such as Streamer.bot connect to.\n" +
+                "Stop and start the relay to apply.");
             webSocketPort = Config.Bind("2. WebSocket", "Port", 12335,
                 new ConfigDescription("Clients connect to ws://127.0.0.1:<port>/.\n" +
                                       "Stop and start the relay to apply.",
@@ -153,7 +154,8 @@ namespace ZtreamerBot
 
             udpEnabled = Config.Bind("3. UDP (deprecated)", "Enabled", true,
                 "The old UDP relay. Deprecated: removed in ZtreamerBot 4.0.\n" +
-                "While on, mods on the 2.x API send over UDP only.");
+                "While on, mods on the 2.x API send over UDP only.\n" +
+                "Turning it off ignores UDP right away; stop and start the relay to close the port.");
             udpRelayToWebSocket = Config.Bind("3. UDP (deprecated)", "Relay to WebSocket when UDP is off", true,
                 "When UDP is off, send what mods on the 2.x API send to\n" +
                 "WebSocket clients instead. Off: those sends are dropped.");
