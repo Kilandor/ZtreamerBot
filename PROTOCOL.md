@@ -81,8 +81,6 @@ Messages with `"type":"ztreamer"` go to ZtreamerBot itself:
 - To receive from the game, make an action with the **Core > WebSocket > Client > Websocket Client Message** trigger on the ZtreamerBot client. The raw message is in `%message%`. This works alongside the dispatcher.
 - To send to the game, use C#: `CPH.WebsocketSend("{\"type\":\"mymod\",\"action\":\"hello\"}", connection)`. `connection` is the client's index in the WebSocket Clients list, starting at 0.
 
-Test actions for checking a setup are in [Examples/StreamerBot/Tests/ZtreamerBotTests.sb](Examples/StreamerBot/Tests/ZtreamerBotTests.sb).
-
 ## For mod authors (C#)
 
 Add a reference to `ZtreamerBot.dll` and `[BepInDependency("ZtreamerBot")]`, then register your type in `Awake`:
