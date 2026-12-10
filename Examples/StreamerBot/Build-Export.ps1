@@ -4,21 +4,30 @@
 
 .DESCRIPTION
     The template (.sb.json) is the export in readable form. Each "byteCode" value of the form
-    "@@<file>@@" is replaced with that C# file from this folder, base64 encoded as Streamer.bot
-    stores it. The result is gzip compressed, prefixed with "SBAE" and base64 encoded, which is
-    the format Streamer.bot's Import accepts.
+    "@@<file>@@" is replaced with that C# file from the template's folder, base64 encoded as
+    Streamer.bot stores it. The result is gzip compressed, prefixed with "SBAE" and base64
+    encoded, which is the format Streamer.bot's Import accepts.
+
+    The .sb is written next to the template, unless -OutFile says otherwise.
 
     Use -Decode to turn an .sb file back into readable JSON.
 
 .EXAMPLE
     .\Build-Export.ps1
 
+    Builds ZtreamerBot-Dispatcher.sb.
+
+.EXAMPLE
+    .\Build-Export.ps1 -Template Tests\ZtreamerBotTests.sb.json
+
+    Builds Tests\ZtreamerBotTests.sb.
+
 .EXAMPLE
     .\Build-Export.ps1 -Decode ZtreamerBot-Dispatcher.sb -OutFile decoded.json
 #>
 param(
     [string]$Template = (Join-Path $PSScriptRoot 'ZtreamerBot-Dispatcher.sb.json'),
-    [string]$OutFile = (Join-Path $PSScriptRoot 'ZtreamerBot-Dispatcher.sb'),
+    [string]$OutFile,
     [string]$Decode
 )
 
@@ -46,10 +55,13 @@ if ($Decode) {
     return
 }
 
-$json = [System.IO.File]::ReadAllText((Resolve-Path $Template), $utf8)
+$templatePath = Get-FullPath $Template
+$templateDir = Split-Path $templatePath
+if (-not $OutFile) { $OutFile = $templatePath -replace '\.json$', '' }
+$json = [System.IO.File]::ReadAllText($templatePath, $utf8)
 $json = [regex]::Replace($json, '"@@([^"@]+)@@"', {
     param($match)
-    $path = Join-Path $PSScriptRoot $match.Groups[1].Value
+    $path = Join-Path $templateDir $match.Groups[1].Value
     $code = [System.IO.File]::ReadAllText($path, $utf8) -replace "`r`n", "`n"
     '"' + [Convert]::ToBase64String($utf8.GetBytes($code)) + '"'
 })

@@ -39,8 +39,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Streamer.bot import sources: C# that runs inside Streamer.bot, not part of the mod. -->
-    <Compile Remove="StreamerBot/**" />
+    <!-- Streamer.bot imports and tests: C# that runs inside Streamer.bot, not part of the mod. -->
+    <Compile Remove="Examples/**" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">

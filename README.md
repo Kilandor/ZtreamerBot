@@ -17,7 +17,7 @@ ZeepSDK [Mod.io](https://mod.io/g/zeepkist/m/zeepsdk) - [Github](https://github.
 - The 2.x UDP relay still works, but is deprecated and will be removed in 4.0
 
 ## Setup
-For Streamer.bot, click Import and paste the contents of **[StreamerBot/ZtreamerBot-Dispatcher.sb](StreamerBot/ZtreamerBot-Dispatcher.sb)**.
+For Streamer.bot, click Import and paste the contents of **[Examples/StreamerBot/ZtreamerBot-Dispatcher.sb](Examples/StreamerBot/ZtreamerBot-Dispatcher.sb)**.
 
 See **[PROTOCOL.md](PROTOCOL.md)** for connecting Streamer.bot or your own tool, the message format, and the C# and Zua APIs. **[Examples/test-client.html](Examples/test-client.html)** is a small page you can open in a browser to test the connection.
 

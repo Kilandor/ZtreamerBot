@@ -65,7 +65,7 @@ Messages with `"type":"ztreamer"` go to ZtreamerBot itself:
 ## Streamer.bot
 
 1. In ZtreamerBot's settings, check that `2. WebSocket` > `Enabled` is on.
-2. In Streamer.bot, click **Import** and paste the contents of [StreamerBot/ZtreamerBot-Dispatcher.sb](StreamerBot/ZtreamerBot-Dispatcher.sb). This adds:
+2. In Streamer.bot, click **Import** and paste the contents of [Examples/StreamerBot/ZtreamerBot-Dispatcher.sb](Examples/StreamerBot/ZtreamerBot-Dispatcher.sb). This adds:
    - the **ZtreamerBot** WebSocket client, for `ws://127.0.0.1:12335/`, which connects automatically;
    - the **ZtreamerBot - DoAction Dispatcher** action.
 3. Check the client is connected in **Servers/Clients > WebSocket Clients**. If you set an access token, add `?token=<token>` to its endpoint.
@@ -81,7 +81,7 @@ Messages with `"type":"ztreamer"` go to ZtreamerBot itself:
 - To receive from the game, make an action with the **Core > WebSocket > Client > Websocket Client Message** trigger on the ZtreamerBot client. The raw message is in `%message%`. This works alongside the dispatcher.
 - To send to the game, use C#: `CPH.WebsocketSend("{\"type\":\"mymod\",\"action\":\"hello\"}", connection)`. `connection` is the client's index in the WebSocket Clients list, starting at 0.
 
-The dispatcher's source and the script that builds the `.sb` are in [StreamerBot/](StreamerBot/).
+The dispatcher's source and the script that builds the `.sb` are in [Examples/StreamerBot/](Examples/StreamerBot/). Test actions for checking a setup are in [Examples/StreamerBot/Tests/](Examples/StreamerBot/Tests/).
 
 ## For mod authors (C#)
 

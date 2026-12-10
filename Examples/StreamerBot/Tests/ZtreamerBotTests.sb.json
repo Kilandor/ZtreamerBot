@@ -1,0 +1,315 @@
+{
+    "meta":  {
+                 "name":  "ZtreamerBot Tests",
+                 "author":  "Kilandor",
+                 "version":  "3.0.0",
+                 "description":  "Test actions for the ZtreamerBot WebSocket relay. Import ZtreamerBot-Dispatcher.sb first: it adds the ZtreamerBot client. Results are logged with the prefix [ZTB TEST].",
+                 "autoRunAction":  null,
+                 "minimumVersion":  null
+             },
+    "data":  {
+                 "actions":  [
+                                 {
+                                     "id":  "7210c1c7-2275-476d-b2b1-515bfaac4a2d",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - Self Test",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+                                                      {
+                                                          "variables":  {
+
+                                                                        },
+                                                          "id":  "7c380939-2d36-4ce8-97b9-0ef93d8f858f",
+                                                          "type":  702,
+                                                          "enabled":  true,
+                                                          "exclusions":  [
+
+                                                                         ]
+                                                      }
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB Self Test",
+                                                            "description":  "Connects to ws://127.0.0.1:12335/ and checks hello, ping, types and errors",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll",
+                                                                               ".\\Newtonsoft.Json.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBSelfTest.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "716453ab-329b-430d-bf13-c334ae2349a5",
+                                                            "weight":  0.0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 },
+                                 {
+                                     "id":  "dc538ee6-953d-4124-9da1-a39353287a01",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - Receive",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+                                                      {
+                                                          "clientId":  "7bad39c6-6e15-4324-8ce8-ec1ff5ef0f92",
+                                                          "id":  "e9848835-d3c0-4f29-acce-452c2db3b3e0",
+                                                          "type":  805,
+                                                          "enabled":  true,
+                                                          "exclusions":  [
+
+                                                                         ]
+                                                      }
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB Receive",
+                                                            "description":  "Logs each message from the ZtreamerBot client",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBReceive.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "f2f9fc76-42db-4988-a49f-71db55834f8c",
+                                                            "weight":  0.0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 },
+                                 {
+                                     "id":  "8e632a7e-6f4a-45eb-ba7d-6e494d94a44f",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - Send Ping",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+                                                      {
+                                                          "variables":  {
+
+                                                                        },
+                                                          "id":  "60582a07-e9df-4104-bed3-d1d035c7f5f7",
+                                                          "type":  702,
+                                                          "enabled":  true,
+                                                          "exclusions":  [
+
+                                                                         ]
+                                                      }
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB Send Ping",
+                                                            "description":  "Sends a ping (id sb1) over the ZtreamerBot client. Argument ztbClient = the client\u0027s position (default 0)",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBSendPing.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "a1394b5c-8ccb-4efd-a928-d4716eb0e67c",
+                                                            "weight":  0.0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 },
+                                 {
+                                     "id":  "c859c784-f18e-471f-b3f4-5ced26219e9c",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - Zua Echo",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+                                                      {
+                                                          "variables":  {
+
+                                                                        },
+                                                          "id":  "c041f27a-b19c-43e8-b9f3-8426b68a843d",
+                                                          "type":  702,
+                                                          "enabled":  true,
+                                                          "exclusions":  [
+
+                                                                         ]
+                                                      }
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB Zua Echo",
+                                                            "description":  "Sends {type:ztbtest,text:hello,n:1}; needs ztbtest.lua loaded in game. Argument ztbClient = the client\u0027s position (default 0)",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBZuaEcho.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "f2c67fd8-cdc7-45d2-b0c5-807be34d2a98",
+                                                            "weight":  0.0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 },
+                                 {
+                                     "id":  "5d0f6b3e-8a1c-4d27-9b44-2f6e1c7a9d10",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - DoAction Target",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB DoAction Target",
+                                                            "description":  "Logs the arguments a DoAction passed",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBDoActionTarget.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "c2a7e914-3b6d-4f08-a1e5-7d93b0c4f562",
+                                                            "weight":  0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 },
+                                 {
+                                     "id":  "e4b1c7d2-6a3f-4e95-8c10-3f7a2d9b5e61",
+                                     "queue":  "00000000-0000-0000-0000-000000000000",
+                                     "enabled":  true,
+                                     "excludeFromHistory":  false,
+                                     "excludeFromPending":  false,
+                                     "name":  "ZTB Test - Zua DoAction",
+                                     "group":  "ZtreamerBot Tests",
+                                     "alwaysRun":  false,
+                                     "randomAction":  false,
+                                     "concurrent":  false,
+                                     "triggers":  [
+                                                      {
+                                                          "variables":  {
+
+                                                                        },
+                                                          "id":  "9a2e5f13-7c4b-4d86-b0e9-1f6d3a8c2b47",
+                                                          "type":  702,
+                                                          "enabled":  true,
+                                                          "exclusions":  [
+
+                                                                         ]
+                                                      }
+                                                  ],
+                                     "subActions":  [
+                                                        {
+                                                            "name":  "ZTB Zua DoAction",
+                                                            "description":  "Asks ztbtest.lua for a DoAction; ZTB Test - DoAction Target should log via=zua n=4. Argument ztbClient = the client\u0027s position (default 0)",
+                                                            "references":  [
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll",
+                                                                               "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll"
+                                                                           ],
+                                                            "byteCode":  "@@ZTBZuaDoAction.cs@@",
+                                                            "precompile":  false,
+                                                            "delayStart":  false,
+                                                            "saveResultToVariable":  false,
+                                                            "saveToVariable":  null,
+                                                            "id":  "b7d40e2a-1c95-4f63-a8e2-5d0c9b7f3a18",
+                                                            "weight":  0.0,
+                                                            "type":  99999,
+                                                            "parentId":  null,
+                                                            "enabled":  true,
+                                                            "index":  0
+                                                        }
+                                                    ],
+                                     "collapsedGroups":  [
+
+                                                         ]
+                                 }
+                             ],
+                 "queues":  [
+
+                            ],
+                 "commands":  [
+
+                              ],
+                 "websocketServers":  [
+
+                                      ],
+                 "websocketClients":  [
+
+                                      ],
+                 "timers":  [
+
+                            ]
+             },
+    "version":  24,
+    "exportedFrom":  "1.0.7",
+    "minimumVersion":  "1.0.0-alpha.1"
+}
